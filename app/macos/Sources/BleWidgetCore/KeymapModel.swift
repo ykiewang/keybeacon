@@ -193,25 +193,20 @@ public struct KeymapSnapshot: Equatable, Codable {
     public static func parse(meta: KeymapMeta, data: Data) -> KeymapSnapshot? {
         let keyCount = Int(meta.keyCount)
         let layerCount = Int(meta.layerCount)
-        let keyBlockSize = keyCount * 10
+        let keyBlockSize = keyCount * 12
         let bindingBlockSize = layerCount * keyCount * 5
         guard data.count >= keyBlockSize + bindingBlockSize else { return nil }
 
         var keys: [KeyEntry] = []
         for i in 0..<keyCount {
-            let off = i * 10
+            let off = i * 12
             let x  = Int16(bitPattern: UInt16(data[off])     | UInt16(data[off+1]) << 8)
             let y  = Int16(bitPattern: UInt16(data[off+2])   | UInt16(data[off+3]) << 8)
             let w  = data[off+4]
             let h  = data[off+5]
             let r  = Int16(bitPattern: UInt16(data[off+6])   | UInt16(data[off+7]) << 8)
             let rx = Int16(bitPattern: UInt16(data[off+8])   | UInt16(data[off+9]) << 8)
-            let ry: Int16
-            if off + 11 < data.count {
-                ry = Int16(bitPattern: UInt16(data[off+10])  | UInt16(data[off+11]) << 8)
-            } else {
-                ry = 0
-            }
+            let ry = Int16(bitPattern: UInt16(data[off+10])  | UInt16(data[off+11]) << 8)
             keys.append(KeyEntry(x: x, y: y, w: w, h: h, r: r, rx: rx, ry: ry))
         }
 
