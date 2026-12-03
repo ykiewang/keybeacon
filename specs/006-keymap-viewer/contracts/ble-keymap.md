@@ -44,16 +44,22 @@ The payload is a flat binary buffer with two contiguous segments:
 One `key_entry` per physical key, in key-index order (0 … key_count−1):
 
 ```
-struct key_entry {           // 10 bytes, packed, little-endian
+struct key_entry {           // 12 bytes, packed, little-endian
     int16_t  x;   // 0.01u — left edge of key bounding box
     int16_t  y;   // 0.01u — top edge of key bounding box
-    uint8_t  w;   // 0.1u  — width
-    uint8_t  h;   // 0.1u  — height
+    uint8_t  w;   // 0.1u  — width (DTS width / 100)
+    uint8_t  h;   // 0.1u  — height (DTS height / 100)
     int16_t  r;   // 0.01° — clockwise rotation angle
     int16_t  rx;  // 0.01u — rotation-origin x (absolute)
     int16_t  ry;  // 0.01u — rotation-origin y (absolute)
 };
 ```
+
+**ERRATUM (2026-11-28)**: this struct was previously documented as 10 bytes. The
+firmware's `__packed` layout is 2+2+1+1+2+2+2 = **12 bytes** and carries
+`BUILD_ASSERT(sizeof(struct key_entry) == 12)`. A host parser with a 10-byte
+stride misaligns every field after the first key. The host parser has been fixed
+and is now locked by `KeymapGoldenSampleTests`.
 
 Unit reference: 1u = 54pt on screen (applied by the host renderer).
 
@@ -69,13 +75,29 @@ struct binding_entry {       // 5 bytes, packed, little-endian
 };
 ```
 
-**Total payload size**: `10 × key_count + 5 × layer_count × key_count` bytes.
+**Total payload size**: `12 × key_count + 5 × layer_count × key_count` bytes.
+
+For TOTEM (38 keys, 4 layers): `12×38 + 5×4×38 = 456 + 760 = 1216` bytes.
 
 ### ATT READ_BLOB Protocol
 
 A host reads `KeymapData` using successive ATT READ_BLOB requests (opcode 0x0C), incrementing the offset by the number of bytes received each round, until the firmware returns an empty payload (0 bytes) or an ATT error indicating the offset is at or past the end. The host reassembles all chunks in order.
 
 The firmware uses `bt_gatt_attr_read(conn, attr, buf, len, offset, data, data_len)`, which handles the offset slicing automatically.
+
+**ERRATUM (2026-11-28) — 512-byte attribute ceiling.** The paragraph above is
+only true up to the Bluetooth Core Specification's limit of **512 octets per ATT
+attribute value**. The `offset` argument slices a single read transaction; it
+cannot make one attribute return more than 512 bytes. Measured on hardware: TOTEM
+needs 1216 bytes but the host received exactly 512, with the `binding_entry`
+segment cut mid-structure (12 entries and 1 byte). CoreBluetooth's
+`readValue(for:)` issues a plain Read Request and does not fall back to Read Blob,
+so a host-side retry loop cannot recover the remaining bytes either.
+
+Consequence: the keymap payload needs a paging protocol (a new characteristic
+carrying a page offset, or the payload split across several characteristics).
+This is a KBP minor-version change, not a bug fix. Do NOT treat `KeymapData` as
+readable in full until that lands.
 
 ### behavior_id Enum
 

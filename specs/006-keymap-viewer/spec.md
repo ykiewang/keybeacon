@@ -121,3 +121,18 @@
 - Windows 客户端（`003-windows-desktop-client`）不在本 feature 范围内，本次仅覆盖 macOS app。
 - 第一版只支持「主显示值」渲染，不支持 hold 值、条件层、宏展开等高级显示。
 - 全局快捷键默认无预设值，用户首次使用需手动在菜单中配置一次。
+
+## Errata / Field Findings
+
+实机验证（TOTEM，2026-11-28）对本文档与契约做了两处勘误，完整取证见
+`zmk-keybeacon/specs/006-keymap-firmware/findings.md`。
+
+| # | 问题 | 归属 | 对本仓库的影响 |
+|---|------|------|----------------|
+| 1 | `key_entry` 实为 **12 字节**，不是 10 字节 | 两侧契约 | app 解析器已按 12 字节修正，由 `KeymapGoldenSampleTests` 锁定 |
+| 2 | 单 ATT 属性上限 **512 字节**，1216 字节 payload 读不全 | 固件 + 协议 | `KeymapDataFetcher` 的重试循环无法越过该上限；需等分页协议落地才能拿到完整 binding 表 |
+
+另有一个纯固件侧缺陷（物理布局被 `chosen zmk,matrix_transform` 覆盖，坐标回退成等距
+方块），app 无法自行纠正——`KeymapView` 会忠实渲染成单排方块。探针
+`conformance/keymap_probe_macos.py` 目前查不出它，修复时应补判据
+（`x == index*100 && w == 10`）。
