@@ -7,6 +7,7 @@ import CoreBluetooth
 public final class KeymapDataFetcher {
     public static let keymapMetaUUID = CBUUID(string: "AA440AA5-F5ED-4C48-84A1-8062D20D3D55")
     public static let keymapDataUUID = CBUUID(string: "AA440AA6-F5ED-4C48-84A1-8062D20D3D55")
+    public static let keymapCursorUUID = CBUUID(string: "AA440AA7-F5ED-4C48-84A1-8062D20D3D55")
 
     public typealias Completion = (Result<KeymapSnapshot, Error>) -> Void
 
@@ -15,25 +16,32 @@ public final class KeymapDataFetcher {
         case noCharacteristic
         case readFailed(Error)
         case parseFailed
+        /// A paged read finished with fewer bytes than `KeymapMeta` promised.
+        case truncated(actual: Int, expected: Int)
     }
 
     private weak var peripheral: CBPeripheral?
     private var metaCharacteristic: CBCharacteristic?
     private var dataCharacteristic: CBCharacteristic?
+    private var cursorCharacteristic: CBCharacteristic?
 
-    private var metaCompletion: ((Result<Data, Error>) -> Void)?
-    private var dataCompletion: ((Result<Data, Error>) -> Void)?
-    private var accumulatedData = Data()
-    private var expectedLength: Int?
-    private var activeHandler: ReadBlobHandler?
+    private var activeHandler: AnyObject?
 
     public init(peripheral: CBPeripheral?,
                 metaCharacteristic: CBCharacteristic?,
-                dataCharacteristic: CBCharacteristic?) {
+                dataCharacteristic: CBCharacteristic?,
+                cursorCharacteristic: CBCharacteristic? = nil) {
         self.peripheral = peripheral
         self.metaCharacteristic = metaCharacteristic
         self.dataCharacteristic = dataCharacteristic
+        self.cursorCharacteristic = cursorCharacteristic
     }
+
+    /// `KeymapData` is too large for one ATT attribute value (the Bluetooth Core
+    /// Spec caps a single value at 512 octets; TOTEM needs 1216). KBP 1.4 adds a
+    /// WRITE-only page cursor at AA440AA7: write a byte offset, read AA6, repeat.
+    /// Firmware without AA7 falls back to the single truncated read KBP 1.3 had.
+    private var supportsPaging: Bool { cursorCharacteristic != nil }
 
     public func fetch(ignoreCache: Bool = false,
                       keyboardID: UUID,
@@ -69,13 +77,17 @@ public final class KeymapDataFetcher {
                 }
                 let expectedLength = Int(meta.keyCount) * 12
                     + Int(meta.layerCount) * Int(meta.keyCount) * 5
-                self.readFull(peripheral: peripheral,
-                              characteristic: dataChar,
-                              expectedLength: expectedLength) { dataResult in
+
+                let finish: (Result<Data, Error>) -> Void = { dataResult in
                     switch dataResult {
                     case .failure(let err):
                         completion(.failure(FetchError.readFailed(err)))
                     case .success(let rawData):
+                        guard rawData.count >= expectedLength else {
+                            completion(.failure(FetchError.truncated(
+                                actual: rawData.count, expected: expectedLength)))
+                            return
+                        }
                         guard let snapshot = KeymapSnapshot.parse(meta: meta, data: rawData) else {
                             completion(.failure(FetchError.parseFailed))
                             return
@@ -83,6 +95,19 @@ public final class KeymapDataFetcher {
                         settings.setKeymapSnapshot(snapshot, for: keyboardID, crc32: meta.crc32)
                         completion(.success(snapshot))
                     }
+                }
+
+                if let cursorChar = self.cursorCharacteristic {
+                    self.readPaged(peripheral: peripheral,
+                                   dataCharacteristic: dataChar,
+                                   cursorCharacteristic: cursorChar,
+                                   expectedLength: expectedLength,
+                                   completion: finish)
+                } else {
+                    self.readFull(peripheral: peripheral,
+                                  characteristic: dataChar,
+                                  expectedLength: expectedLength,
+                                  completion: finish)
                 }
             }
         }
@@ -92,12 +117,27 @@ public final class KeymapDataFetcher {
                           characteristic: CBCharacteristic,
                           expectedLength: Int? = nil,
                           completion: @escaping (Result<Data, Error>) -> Void) {
-        accumulatedData = Data()
-        self.expectedLength = expectedLength
         let handler = ReadBlobHandler(peripheral: peripheral,
                                       characteristic: characteristic,
                                       expectedLength: expectedLength,
                                       completion: { [weak self] result in
+            self?.activeHandler = nil
+            completion(result)
+        })
+        activeHandler = handler
+        handler.start()
+    }
+
+    private func readPaged(peripheral: CBPeripheral,
+                           dataCharacteristic: CBCharacteristic,
+                           cursorCharacteristic: CBCharacteristic,
+                           expectedLength: Int,
+                           completion: @escaping (Result<Data, Error>) -> Void) {
+        let handler = PagedReadHandler(peripheral: peripheral,
+                                       dataCharacteristic: dataCharacteristic,
+                                       cursorCharacteristic: cursorCharacteristic,
+                                       expectedLength: expectedLength,
+                                       completion: { [weak self] result in
             self?.activeHandler = nil
             completion(result)
         })
@@ -160,5 +200,122 @@ final class ReadBlobHandler: NSObject, CBPeripheralDelegate {
         } else {
             peripheral.readValue(for: characteristic)
         }
+    }
+}
+
+/// Reads `KeymapData` in 512-byte pages driven by the KBP 1.4 cursor at AA440AA7.
+///
+/// Each page is one ATT write (offset) followed by one ATT read. CoreBluetooth
+/// performs the Read Blob sequence the server needs to hand back a full 512-byte
+/// value, so a page arrives whole even though the MTU is far smaller.
+final class PagedReadHandler: NSObject, CBPeripheralDelegate {
+    static let pageSize = 512
+
+    private let peripheral: CBPeripheral
+    private let dataCharacteristic: CBCharacteristic
+    private let cursorCharacteristic: CBCharacteristic
+    private let expectedLength: Int
+    private let completion: (Result<Data, Error>) -> Void
+
+    private var accumulated = Data()
+    private var pageOffset = 0
+    private var previousDelegate: CBPeripheralDelegate?
+    private var finished = false
+
+    init(peripheral: CBPeripheral,
+         dataCharacteristic: CBCharacteristic,
+         cursorCharacteristic: CBCharacteristic,
+         expectedLength: Int,
+         completion: @escaping (Result<Data, Error>) -> Void) {
+        self.peripheral = peripheral
+        self.dataCharacteristic = dataCharacteristic
+        self.cursorCharacteristic = cursorCharacteristic
+        self.expectedLength = expectedLength
+        self.completion = completion
+    }
+
+    func start() {
+        previousDelegate = peripheral.delegate
+        peripheral.delegate = self
+        writeCursor(offset: 0)
+    }
+
+    private func finish(_ result: Result<Data, Error>) {
+        guard !finished else { return }
+        finished = true
+        peripheral.delegate = previousDelegate
+        completion(result)
+    }
+
+    private func writeCursor(offset: Int) {
+        guard offset <= Int(UInt16.max) else {
+            finish(.failure(KeymapDataFetcher.FetchError.readFailed(
+                PagingError.offsetOutOfRange(offset))))
+            return
+        }
+        var le = UInt16(offset).littleEndian
+        let payload = withUnsafeBytes(of: &le) { Data($0) }
+        peripheral.writeValue(payload, for: cursorCharacteristic, type: .withResponse)
+    }
+
+    enum PagingError: Error {
+        case offsetOutOfRange(Int)
+    }
+
+    func peripheral(_ peripheral: CBPeripheral,
+                    didWriteValueFor characteristic: CBCharacteristic,
+                    error: Error?) {
+        guard characteristic.uuid == cursorCharacteristic.uuid else { return }
+        if let error {
+            finish(.failure(error))
+            return
+        }
+        peripheral.readValue(for: dataCharacteristic)
+    }
+
+    func peripheral(_ peripheral: CBPeripheral,
+                    didUpdateValueFor characteristic: CBCharacteristic,
+                    error: Error?) {
+        guard characteristic.uuid == dataCharacteristic.uuid else { return }
+        if let error {
+            finish(.failure(error))
+            return
+        }
+
+        let page = characteristic.value ?? Data()
+        guard !page.isEmpty else {
+            // Empty page: the firmware cursor sits at the end of the payload.
+            finish(accumulated.count >= expectedLength
+                   ? .success(accumulated)
+                   : .failure(KeymapDataFetcher.FetchError.truncated(
+                        actual: accumulated.count, expected: expectedLength)))
+            return
+        }
+
+        let before = accumulated.count
+        accumulated.append(page)
+
+        if accumulated.count >= expectedLength {
+            finish(.success(accumulated))
+            return
+        }
+        // A short page is the last page. Without this the loop would rely on a
+        // follow-up empty read, which not every stack delivers.
+        if page.count < Self.pageSize {
+            finish(accumulated.count >= expectedLength
+                   ? .success(accumulated)
+                   : .failure(KeymapDataFetcher.FetchError.truncated(
+                        actual: accumulated.count, expected: expectedLength)))
+            return
+        }
+        // Defensive: a full page that added nothing would loop forever.
+        guard accumulated.count > before else {
+            finish(.failure(KeymapDataFetcher.FetchError.truncated(
+                actual: accumulated.count, expected: expectedLength)))
+            return
+        }
+
+        pageOffset += Self.pageSize
+        writeCursor(offset: pageOffset)
     }
 }

@@ -35,8 +35,10 @@ except Exception as exc:  # pragma: no cover
 SERVICE_UUID = CB.CBUUID.UUIDWithString_("AA440AA0-F5ED-4C48-84A1-8062D20D3D55")
 META_UUID = CB.CBUUID.UUIDWithString_("AA440AA5-F5ED-4C48-84A1-8062D20D3D55")
 DATA_UUID = CB.CBUUID.UUIDWithString_("AA440AA6-F5ED-4C48-84A1-8062D20D3D55")
+CURSOR_UUID = CB.CBUUID.UUIDWithString_("AA440AA7-F5ED-4C48-84A1-8062D20D3D55")
 HID_UUID = CB.CBUUID.UUIDWithString_("1812")
 POWERED_ON = 5
+PAGE_SIZE = 512
 
 
 def _bytes(nsdata):
@@ -80,6 +82,22 @@ def parse_keys(data, key_count):
     return keys
 
 
+def _looks_synthetic(keys):
+    """True when the coordinates match keybeacon.c's synthetic-grid fallback.
+
+    That branch emits x = index*100, y = 0, w = h = 10, r = rx = ry = 0. A real
+    physical layout always carries w = h = width/100 = 1 (DTS uses 100) and a
+    non-uniform x/y, so a full match here is conclusive.
+    """
+    if len(keys) < 2:
+        return False
+    for i, (x, y, w, h, r, rx, ry) in enumerate(keys):
+        if not (x == i * 100 and y == 0 and w == 10 and h == 10
+                and r == 0 and rx == 0 and ry == 0):
+            return False
+    return True
+
+
 def _fail(msg, code=2):
     sys.stderr.write(msg + "\n")
     AppHelper.stopEventLoop()
@@ -95,9 +113,13 @@ class Probe(NSObject):
         self.peripheral = None
         self.meta_char = None
         self.data_char = None
+        self.cursor_char = None
         self.meta = None
         self.candidates = []
         self.cand_i = 0
+        self.reading_meta = True
+        self.accumulated = bytearray()
+        self.page_offset = 0
         return self
 
     def centralManagerDidUpdateState_(self, central):
@@ -159,7 +181,7 @@ class Probe(NSObject):
         if svc is None:
             self._try_next()
             return
-        peripheral.discoverCharacteristics_forService_([META_UUID, DATA_UUID], svc)
+        peripheral.discoverCharacteristics_forService_([META_UUID, DATA_UUID, CURSOR_UUID], svc)
 
     def peripheral_didDiscoverCharacteristicsForService_error_(self, peripheral, service, error):
         if error is not None:
@@ -168,6 +190,7 @@ class Probe(NSObject):
         chars = service.characteristics() or []
         self.meta_char = next((c for c in chars if _uuid_eq(c.UUID(), META_UUID)), None)
         self.data_char = next((c for c in chars if _uuid_eq(c.UUID(), DATA_UUID)), None)
+        self.cursor_char = next((c for c in chars if _uuid_eq(c.UUID(), CURSOR_UUID)), None)
         if self.meta_char is None or self.data_char is None:
             print("\n== VERDICT ==")
             print("  FIRMWARE: KeymapMeta/KeymapData characteristics ABSENT "
@@ -176,8 +199,29 @@ class Probe(NSObject):
                   "(CONFIG_ZMK_KEYBEACON_KEYMAP) or you flashed an old build.")
             _fail("", 1)
             return
+        if self.cursor_char is None:
+            print("note: AA7 page cursor ABSENT → firmware is pre-KBP-1.4, "
+                  "AA6 will be truncated at 512 bytes")
+        else:
+            print("page cursor AA7 present → reading KeymapData in %d-byte pages" % PAGE_SIZE)
         print("reading KeymapMeta (AA5)…")
         peripheral.readValueForCharacteristic_(self.meta_char)
+
+    def peripheral_didWriteValueForCharacteristic_error_(self, peripheral, characteristic, error):
+        if not _uuid_eq(characteristic.UUID(), CURSOR_UUID):
+            return
+        if error is not None:
+            _fail("environment error: cursor write rejected: %s" % error)
+            return
+        peripheral.readValueForCharacteristic_(self.data_char)
+
+    def _write_cursor(self, offset):
+        self.page_offset = offset
+        payload = offset.to_bytes(2, "little")
+        print("\n  → page at offset %d (0x%04X)" % (offset, offset))
+        self.peripheral.writeValue_forCharacteristic_type_(
+            payload, self.cursor_char, 0  # CBCharacteristicWriteWithResponse
+        )
 
     def peripheral_didUpdateValueForCharacteristic_error_(self, peripheral, characteristic, error):
         if error is not None:
@@ -196,14 +240,33 @@ class Probe(NSObject):
                   % (self.meta["crc32"], self.meta["layer_count"],
                      self.meta["key_count"], self.meta["layer_names"]))
             print("\nreading KeymapData (AA6)…")
-            peripheral.readValueForCharacteristic_(self.data_char)
+            if self.cursor_char is not None:
+                self.accumulated = bytearray()
+                self._write_cursor(0)
+            else:
+                peripheral.readValueForCharacteristic_(self.data_char)
             return
-        # DATA
-        self._report_data(data)
+
+        # DATA page
+        if self.cursor_char is None:
+            self._report_data(data)
+            return
+
+        self.accumulated += data
+        expected = self._expected_len()
+        print("     got %d bytes (total %d / %d)" % (len(data), len(self.accumulated), expected))
+        if len(self.accumulated) >= expected or len(data) < PAGE_SIZE:
+            self._report_data(bytes(self.accumulated))
+            return
+        self._write_cursor(len(self.accumulated))
+
+    def _expected_len(self):
+        m = self.meta
+        return m["key_count"] * 12 + m["layer_count"] * m["key_count"] * 5
 
     def _report_data(self, data):
         m = self.meta
-        expected = m["key_count"] * 12 + m["layer_count"] * m["key_count"] * 5
+        expected = self._expected_len()
         print("\n== KeymapData (AA6) — %d bytes (expected %d) ==" % (len(data), expected))
         print(hexdump(data[:192]) + ("\n  …(truncated)" if len(data) > 192 else ""))
         keys = parse_keys(data, m["key_count"])
@@ -217,12 +280,23 @@ class Probe(NSObject):
             code = 1
         elif len(data) < expected:
             print("  FIRMWARE/TRANSPORT BUG: KeymapData truncated (%d < %d)." % (len(data), expected))
+            if self.cursor_char is None:
+                print("  → no AA7 page cursor: firmware is pre-KBP-1.4 and cannot exceed the "
+                      "512-byte ATT attribute ceiling. Flash >= v1.4.0.")
             code = 1
         elif keys and all(k[2] == 0 and k[3] == 0 for k in keys):
             print("  FIRMWARE BUG: all keys w=h=0 → zero-size (invisible) rects.")
             code = 1
+        elif _looks_synthetic(keys):
+            print("  FIRMWARE BUG: coordinates are the SYNTHETIC GRID fallback, not a real "
+                  "physical layout.")
+            print("  → every key is w=h=10 spaced 100 apart, which only happens when "
+                  "pick_keymap_layout() finds no layout with keys.")
+            print("  → check that the shield does NOT choose zmk,matrix_transform alongside "
+                  "zmk,physical-layout (ZMK ignores the layout in that case).")
+            code = 1
         else:
-            print("  BYTES GOOD: key_count=%d, full length, non-zero sizes." % m["key_count"])
+            print("  BYTES GOOD: key_count=%d, full length, real physical layout." % m["key_count"])
             print("  → If the panel is still blank, the bug is APP-SIDE (parse/render).")
         AppHelper.stopEventLoop()
         globals()["_EXIT"] = code

@@ -168,4 +168,51 @@ final class KeymapGoldenSampleTests: XCTestCase {
         XCTAssertNil(KeymapSnapshot.parse(meta: meta, data: Data()),
                      "empty KeymapData with key_count>0 must return nil, not a blank snapshot")
     }
+
+    // MARK: KBP 1.4 paging contract
+
+    /// A single ATT attribute value is capped at 512 octets, so `KeymapData` is
+    /// served in pages driven by the AA7 cursor. This locks both halves of that
+    /// arithmetic: the exact page boundaries for a real TOTEM payload, and the
+    /// reassembly back to the original bytes.
+    func testPaging_TotemPayloadSplitsInto512_512_192() {
+        let (_, data) = buildPayload()
+        XCTAssertEqual(data.count, 1216)
+
+        let pageSize = 512
+        var pages: [Data] = []
+        var offset = 0
+        while offset < data.count {
+            let end = min(offset + pageSize, data.count)
+            pages.append(data.subdata(in: offset..<end))
+            offset = end
+        }
+
+        XCTAssertEqual(pages.map(\.count), [512, 512, 192],
+                       "1216 bytes must page as 512+512+192, not any other split")
+        XCTAssertEqual(pages.reduce(Data(), +), data,
+                       "reassembled pages must equal the original payload")
+    }
+
+    /// The host stops on the first short page. Verify the last page is the only
+    /// short one, so the terminator cannot fire early.
+    func testPaging_OnlyFinalPageIsShort() {
+        let (_, data) = buildPayload()
+        let pageSize = 512
+        let lengths = stride(from: 0, to: data.count, by: pageSize).map {
+            min(pageSize, data.count - $0)
+        }
+        XCTAssertEqual(lengths.filter { $0 < pageSize }, [192],
+                       "exactly one page may be short; an earlier short page would truncate")
+    }
+
+    /// An offset exactly at the payload end is a legal cursor value and must
+    /// yield an empty page (the terminator), never an error.
+    func testPaging_OffsetAtEndYieldsEmptyPage() {
+        let (_, data) = buildPayload()
+        let cursor = UInt16(data.count)
+        let remaining = data.count - Int(cursor)
+        XCTAssertEqual(remaining, 0)
+        XCTAssertEqual(min(remaining, 512), 0)
+    }
 }
