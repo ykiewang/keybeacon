@@ -33,6 +33,9 @@ keyboard — every key on every layer — as a cheat sheet you can glance at whi
 - Open it with a global hotkey (default **⌘⇧K**, configurable from the menu bar under
   *Set Keymap Hotkey…*). The same hotkey closes it.
 - Close it also with **Esc** or the **✕** button in the top-right corner.
+- Every key shows a **readable label** — letters and symbols, media and volume keys (⏯, VOL+,
+  MUTE), modified keys like `⌃PgUp`, and mouse buttons (MKP1–MKP5) — decoded from the firmware's
+  HID usage page rather than printed as raw hex.
 - The HUD **follows the keyboard's live layer** automatically — the layer you are currently on is
   highlighted, and the panel pages as you hold layer keys.
 - **Click a layer chip** to pin the view to that layer for study; the live layer badge stays
