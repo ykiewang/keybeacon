@@ -68,6 +68,15 @@ final class KeymapPanel: NSPanel {
         return f
     }()
 
+    private let sourceBadge: NSTextField = {
+        let f = NSTextField(labelWithString: "")
+        f.font = .systemFont(ofSize: 10, weight: .medium)
+        f.textColor = .secondaryLabelColor
+        f.isHidden = true
+        f.translatesAutoresizingMaskIntoConstraints = false
+        return f
+    }()
+
     // MARK: State
 
     private var snapshot: KeymapSnapshot?
@@ -156,6 +165,12 @@ final class KeymapPanel: NSPanel {
         fx.addSubview(segmentedControl)
 
         fx.addSubview(liveBadge)
+        fx.addSubview(sourceBadge)
+
+        NSLayoutConstraint.activate([
+            sourceBadge.topAnchor.constraint(equalTo: fx.topAnchor, constant: 8),
+            sourceBadge.leadingAnchor.constraint(equalTo: fx.leadingAnchor, constant: 12),
+        ])
 
         keymapView.translatesAutoresizingMaskIntoConstraints = false
         fx.addSubview(keymapView)
@@ -179,6 +194,9 @@ final class KeymapPanel: NSPanel {
             liveBadge.leadingAnchor.constraint(equalTo: fx.leadingAnchor, constant: 12),
             liveBadge.centerYAnchor.constraint(equalTo: segmentedControl.centerYAnchor),
             liveBadge.trailingAnchor.constraint(lessThanOrEqualTo: segmentedControl.leadingAnchor, constant: -8),
+
+            sourceBadge.bottomAnchor.constraint(equalTo: fx.bottomAnchor, constant: -8),
+            sourceBadge.leadingAnchor.constraint(equalTo: fx.leadingAnchor, constant: 12),
 
             keymapView.topAnchor.constraint(equalTo: segmentedControl.bottomAnchor, constant: 8),
             keymapView.leadingAnchor.constraint(equalTo: fx.leadingAnchor),
@@ -239,6 +257,7 @@ final class KeymapPanel: NSPanel {
         allLayersScrollView.isHidden = true
         segmentedControl.isHidden = true
         liveBadge.isHidden = true
+        sourceBadge.isHidden = true
     }
 
     private func hidePlaceholder() {
@@ -285,6 +304,7 @@ final class KeymapPanel: NSPanel {
             segmentedControl.selectedSegment = selection.selected
         }
         updateLiveBadge(name: nil)
+        updateSourceBadge()
         if settings.keymapViewMode == .all {
             renderAllLayers()
         } else {
@@ -293,6 +313,20 @@ final class KeymapPanel: NSPanel {
     }
 
     // MARK: Live-layer badge
+
+    private func updateSourceBadge() {
+        guard let snapshot else { sourceBadge.isHidden = true; return }
+        switch snapshot.layoutSource {
+        case .firmware:
+            sourceBadge.isHidden = true
+        case .library(let entry):
+            sourceBadge.isHidden = false
+            sourceBadge.stringValue = L10n.format("Keymap_SourceLibrary", entry.displayName)
+        case .linearUnknown:
+            sourceBadge.isHidden = false
+            sourceBadge.stringValue = L10n.text("Keymap_SourceUnknown")
+        }
+    }
 
     private func updateLiveBadge(name: String?) {
         guard let snapshot else { liveBadge.isHidden = true; return }

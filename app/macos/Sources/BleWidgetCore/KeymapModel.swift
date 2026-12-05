@@ -183,11 +183,43 @@ public struct KeymapSnapshot: Equatable, Codable {
     public let meta: KeymapMeta
     public let keys: [KeyEntry]
     public let bindings: [[BindingEntry]]
+    public let layoutSource: LayoutSource
 
-    public init(meta: KeymapMeta, keys: [KeyEntry], bindings: [[BindingEntry]]) {
+    public init(meta: KeymapMeta, keys: [KeyEntry], bindings: [[BindingEntry]],
+                layoutSource: LayoutSource = .firmware) {
         self.meta = meta
         self.keys = keys
         self.bindings = bindings
+        self.layoutSource = layoutSource
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case meta, keys, bindings, layoutSource
+    }
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        meta = try c.decode(KeymapMeta.self, forKey: .meta)
+        keys = try c.decode([KeyEntry].self, forKey: .keys)
+        bindings = try c.decode([[BindingEntry]].self, forKey: .bindings)
+        layoutSource = try c.decodeIfPresent(LayoutSource.self, forKey: .layoutSource) ?? .firmware
+    }
+
+    /// Replace a synthetic linear layout with a known geometry from the
+    /// bundled `LayoutLibrary`, keyed by BLE device name. Bindings are
+    /// untouched; only the geometry changes.
+    public func applyingLibraryLayout(
+        deviceName: String,
+        library: LayoutLibrary = .shared
+    ) -> KeymapSnapshot {
+        guard LayoutLibrary.isLinearFallback(keys) else { return self }
+        guard let entry = library.lookup(deviceName: deviceName,
+                                          keyCount: keys.count) else {
+            return KeymapSnapshot(meta: meta, keys: keys, bindings: bindings,
+                                  layoutSource: .linearUnknown)
+        }
+        return KeymapSnapshot(meta: meta, keys: entry.keys, bindings: bindings,
+                              layoutSource: .library(entry))
     }
 
     public static func parse(meta: KeymapMeta, data: Data) -> KeymapSnapshot? {
