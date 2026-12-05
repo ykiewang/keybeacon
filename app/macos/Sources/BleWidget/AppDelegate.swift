@@ -410,7 +410,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, BLEClientDelegate {
             DispatchQueue.main.async {
                 switch result {
                 case .success(let snapshot):
-                    self?.keymapPanel.update(snapshot: snapshot)
+                    let merged = snapshot.applyingLibraryLayout(deviceName: keyboard.displayName)
+                    self?.keymapPanel.update(snapshot: merged)
                 case .failure:
                     self?.keymapPanel.markDisconnected()
                 }

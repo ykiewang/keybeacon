@@ -77,6 +77,21 @@ struct binding_entry {       // 5 bytes, packed, little-endian
 
 **Total payload size**: `12 × key_count + 5 × layer_count × key_count` bytes.
 
+**`param1` / `param2` semantics (KBP 1.4.4).** `param1` is always the low 16 bits of the
+behavior's first binding parameter — for `&kp`, the HID usage id. For `&kp` only, `param2`
+carries the usage page and the implicit modifiers ZMK folds into the keycode:
+
+```
+param2 = (mods << 8) | page      // 0 = page not reported (pre-1.4.4 firmware)
+```
+
+`page` is a HID usage page (`0x07` keyboard, `0x0C` consumer, `0x01` generic desktop); `mods`
+is a HID keyboard-report modifier byte (`0x01` LCtrl … `0x80` RGUI), i.e. ZMK's
+`MOD_*` bits. Hosts MUST treat `param2 == 0` as "guess from the usage alone" and SHOULD fall
+back to the keyboard page first, then the consumer page. Other behaviors keep their own
+`param2` meaning (`&mt`/`&lt` report the tap keycode); such a keycode is a bare 16-bit usage
+with no page, so the host applies the same guess.
+
 For TOTEM (38 keys, 4 layers): `12×38 + 5×4×38 = 456 + 760 = 1216` bytes.
 
 ### ATT READ_BLOB Protocol
