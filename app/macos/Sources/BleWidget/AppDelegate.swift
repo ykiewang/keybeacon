@@ -17,6 +17,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, BLEClientDelegate {
     private var keymapFetcher: KeymapDataFetcher?
     private let hotkeyRegistrar = HotkeyRegistrar()
     private var keymapMenuItemEnabled = true
+    private var hotkeyRecorderPanel: HotkeyRecorderPanel?
+    /// Last layer the keyboard reported. Used to open the HUD on the live layer.
+    private var lastLayerIndex: UInt8 = 0
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         NSApp.setActivationPolicy(.accessory)
@@ -33,6 +36,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, BLEClientDelegate {
         }
 
         keymapPanel = KeymapPanel()
+        keymapPanel.onClose = { [weak self] in
+            self?.toggleKeymapPanel()
+        }
 
         statusItem = NSStatusBar.system.statusItem(
             withLength: NSStatusItem.variableLength
@@ -43,11 +49,21 @@ final class AppDelegate: NSObject, NSApplicationDelegate, BLEClientDelegate {
         client.delegate = self
         client.start()
 
+        registerKeymapHotkey()
+    }
+
+    /// Read the user-configured hotkey (falling back to Cmd+Shift+K) and
+    /// register it. Split out so "Set Hotkey…" can re-register live.
+    private func registerKeymapHotkey() {
+        let s = AppSettings()
+        let mods: UInt32 = s.keymapHotkeyModifiers != 0
+            ? s.keymapHotkeyModifiers : UInt32(0x0100 | 0x0200)
+        let code: UInt32 = s.keymapHotkeyKeyCode != 0 ? s.keymapHotkeyKeyCode : 40
         hotkeyRegistrar.register(
-            modifiers: UInt32(0x0100 | 0x0200),
-            keyCode: 40
+            modifiers: mods,
+            keyCode: code
         ) { [weak self] in
-            self?.showKeymapPanel()
+            self?.toggleKeymapPanel()
         }
     }
 
@@ -110,6 +126,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, BLEClientDelegate {
         keymapItem.target = self
         keymapItem.isEnabled = keymapMenuItemEnabled
         menu.addItem(keymapItem)
+
+        let setHotkeyItem = NSMenuItem(
+            title: L10n.text("Menu_SetHotkey"),
+            action: #selector(setHotkey),
+            keyEquivalent: ""
+        )
+        setHotkeyItem.target = self
+        menu.addItem(setHotkeyItem)
 
         // Panel visibility toggle (persisted). Checkmark reflects current state.
         let showPanelItem = NSMenuItem(
@@ -250,6 +274,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, BLEClientDelegate {
         buildMenu()
     }
 
+    @objc private func setKeymapViewMode(_ sender: NSMenuItem) {
+        guard let raw = sender.representedObject as? String,
+              let mode = KeymapViewMode(rawValue: raw)
+        else { return }
+        AppSettings().keymapViewMode = mode
+        buildMenu()
+    }
+
     @objc private func setDisplayMode(_ sender: NSMenuItem) {
         guard let raw = sender.representedObject as? String,
               let mode = DisplayMode(rawValue: raw)
@@ -276,12 +308,36 @@ final class AppDelegate: NSObject, NSApplicationDelegate, BLEClientDelegate {
         client.select(id)
     }
 
+    @objc private func setHotkey() {
+        hotkeyRegistrar.unregister()
+        let recorder = HotkeyRecorderPanel()
+        recorder.onSave = { mods, code in
+            let s = AppSettings()
+            s.keymapHotkeyModifiers = mods
+            s.keymapHotkeyKeyCode = code
+        }
+        recorder.onDismiss = { [weak self] in
+            self?.registerKeymapHotkey()
+        }
+        hotkeyRecorderPanel = recorder
+        recorder.present(relativeTo: nil)
+    }
+
     @objc private func quit() {
         NSApp.terminate(nil)
     }
 
     func bleClient(_ client: BLEClient, didUpdate status: KeyboardStatus) {
         panel.update(status)
+        // Feed the HUD so the keyboard's own layer keys page it. Only forward
+        // when connected: a disconnect reports layer 0, which would yank a
+        // pinned view back to BASE for no reason.
+        guard status.connected else { return }
+        lastLayerIndex = status.layerIndex
+        if keymapPanel.isVisible {
+            keymapPanel.updateLiveLayer(Int(status.layerIndex),
+                                        name: status.layerName)
+        }
     }
 
     func bleClient(_ client: BLEClient, didChangeState newState: BLEConnectionState) {
@@ -328,12 +384,27 @@ final class AppDelegate: NSObject, NSApplicationDelegate, BLEClientDelegate {
         buildMenu()
     }
 
+    /// The global hotkey is a toggle: the user opens this because they cannot
+    /// remember the layout, so making them remember Esc as well contradicts the
+    /// feature's whole purpose.
+    @objc private func toggleKeymapPanel() {
+        if keymapPanel.isVisible {
+            keymapPanel.orderOut(nil)
+        } else {
+            showKeymapPanel()
+        }
+    }
+
     @objc private func showKeymapPanel() {
         guard keymapMenuItemEnabled,
               let keyboard = activeKeyboard else { return }
+        // A pin from a previous session must not survive, and the panel should
+        // open on whatever layer the keyboard is actually on.
+        keymapPanel.prepareForPresentation(liveLayer: Int(lastLayerIndex))
         keymapPanel.orderFrontRegardless()
         keymapPanel.showPlaceholderLoading()
         let fetcher = client.makeKeymapFetcher()
+        keymapFetcher = fetcher
         let settings = AppSettings()
         fetcher.fetch(keyboardID: keyboard.identifier, settings: settings) { [weak self] result in
             DispatchQueue.main.async {

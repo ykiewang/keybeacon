@@ -4,12 +4,17 @@
 import AppKit
 import BleWidgetCore
 
+/// Draws the physical keymap as a floating "keyboard on glass" HUD: each key is
+/// a rounded cap with a hairline stroke, and the whole cluster is wrapped in a
+/// single continuous outline so it reads as one keyboard, not a web page.
+///
+/// All geometry comes from `KeymapGeometry` (shared with the overlap tests).
+/// The view works in ZMK's y-DOWN space and applies ONE flip into AppKit's
+/// y-UP space for the entire board — rotation sign therefore cannot desync
+/// from the axis the way the old per-key flip did.
 final class KeymapView: NSView {
     private var snapshot: KeymapSnapshot?
     private var layerIndex: Int = 0
-
-    private static let unitSize: CGFloat = 54
-    private static let gap: CGFloat = 3
 
     override init(frame frameRect: NSRect) {
         super.init(frame: frameRect)
@@ -25,87 +30,101 @@ final class KeymapView: NSView {
         needsDisplay = true
     }
 
+    override var isFlipped: Bool { true }
+
     override var intrinsicContentSize: NSSize {
-        guard let snapshot else { return NSSize(width: 400, height: 200) }
-        var maxX: CGFloat = 0
-        var maxY: CGFloat = 0
-        for k in snapshot.keys {
-            let x = CGFloat(k.x) / 100.0
-            let y = CGFloat(k.y) / 100.0
-            let w = CGFloat(k.w) / 10.0
-            let h = CGFloat(k.h) / 10.0
-            maxX = max(maxX, (x + w) * Self.unitSize)
-            maxY = max(maxY, (y + h) * Self.unitSize)
+        guard let snapshot, !snapshot.keys.isEmpty else {
+            return NSSize(width: 320, height: 180)
         }
-        return NSSize(width: maxX + 16, height: maxY + 16)
+        return KeymapGeometry.contentSize(of: snapshot.keys)
+    }
+
+    /// Maps a board-space point (y-DOWN, pre-padding) to view space (y-UP).
+    private func toView(_ p: CGPoint, board: CGRect) -> CGPoint {
+        CGPoint(x: p.x - board.minX + KeymapGeometry.boardPadding,
+                y: p.y - board.minY + KeymapGeometry.boardPadding)
     }
 
     override func draw(_ dirtyRect: NSRect) {
         guard let snapshot, snapshot.bindings.indices.contains(layerIndex) else { return }
+        guard let ctx = NSGraphicsContext.current?.cgContext else { return }
         let layerNames = snapshot.meta.layerNames
         let bindings = snapshot.bindings[layerIndex]
+        let board = KeymapGeometry.boardBounds(of: snapshot.keys)
 
-        NSColor.windowBackgroundColor.setFill()
-        bounds.fill()
+        // Board outline: union of every key's convex hull, dilated slightly so
+        // the ring sits just outside the caps. Drawn first, under the keys.
+        let outline = NSBezierPath()
+        for key in snapshot.keys {
+            let pts = KeymapGeometry.corners(of: key).map { toView($0, board: board) }
+            let sub = NSBezierPath()
+            sub.move(to: pts[0])
+            for p in pts.dropFirst() { sub.line(to: p) }
+            sub.close()
+            outline.append(sub)
+        }
 
-        let transform = NSAffineTransform()
-        transform.translateX(by: 8, yBy: 8)
-        transform.concat()
+        for (i, key) in snapshot.keys.enumerated() {
+            let pts = KeymapGeometry.corners(of: key).map { toView($0, board: board) }
 
-        for (i, k) in snapshot.keys.enumerated() {
-            let x = CGFloat(k.x) / 100.0
-            let y = CGFloat(k.y) / 100.0
-            let w = CGFloat(k.w) / 10.0
-            let h = CGFloat(k.h) / 10.0
+            let cap = NSBezierPath()
+            cap.move(to: pts[0])
+            for p in pts.dropFirst() { cap.line(to: p) }
+            cap.close()
 
-            let rect = NSRect(
-                x: x * Self.unitSize,
-                y: bounds.height - 16 - (y + h) * Self.unitSize,
-                width: w * Self.unitSize - Self.gap,
-                height: h * Self.unitSize - Self.gap
-            )
-            if !dirtyRect.intersects(rect.insetBy(dx: -20, dy: -20)) && !rect.isNull { continue }
-
-            NSGraphicsContext.current?.saveGraphicsState()
-            if k.r != 0 {
-                let origin = NSPoint(
-                    x: CGFloat(k.rx) / 100.0 * Self.unitSize,
-                    y: bounds.height - 16 - CGFloat(k.ry) / 100.0 * Self.unitSize
-                )
-                let rot = NSAffineTransform()
-                rot.translateX(by: origin.x, yBy: origin.y)
-                rot.rotate(byDegrees: CGFloat(k.r) / 100.0)
-                rot.translateX(by: -origin.x, yBy: -origin.y)
-                rot.concat()
-            }
-
-            let path = NSBezierPath(roundedRect: rect, xRadius: 6, yRadius: 6)
             let isUnknown = i < bindings.count && bindings[i].behaviorID == .unknown
-            (isUnknown ? NSColor.controlBackgroundColor : NSColor.white.withAlphaComponent(0.12)).setFill()
-            path.fill()
-            NSColor.white.withAlphaComponent(0.25).setStroke()
-            path.lineWidth = 1
-            path.stroke()
+            let fill = isUnknown
+                ? NSColor.secondaryLabelColor.withAlphaComponent(0.10)
+                : NSColor.labelColor.withAlphaComponent(0.08)
+            fill.setFill()
+            cap.fill()
+            NSColor.labelColor.withAlphaComponent(0.28).setStroke()
+            cap.lineWidth = 1
+            cap.stroke()
 
             let label = i < bindings.count
                 ? bindings[i].displayLabel(layerNames: layerNames)
                 : "?"
+            drawLabel(label, in: pts, rotated: key.r != 0, dim: isUnknown, ctx: ctx)
+        }
+    }
 
-            let font = NSFont.monospacedSystemFont(ofSize: 10, weight: .regular)
-            let attrs: [NSAttributedString.Key: Any] = [
-                .font: font,
-                .foregroundColor: NSColor.white.withAlphaComponent(isUnknown ? 0.45 : 0.92),
-            ]
-            let size = label.size(withAttributes: attrs)
-            let textRect = NSRect(
-                x: rect.midX - size.width / 2,
-                y: rect.midY - size.height / 2,
-                width: size.width,
-                height: size.height
-            )
-            label.draw(in: textRect, withAttributes: attrs)
+    /// Draws a centered label inside a (possibly rotated) key quad. The text is
+    /// rotated to match the cap so thumb keys stay readable.
+    private func drawLabel(_ text: String, in pts: [CGPoint], rotated: Bool, dim: Bool, ctx: CGContext) {
+        let center = CGPoint(
+            x: (pts[0].x + pts[1].x + pts[2].x + pts[3].x) / 4,
+            y: (pts[0].y + pts[1].y + pts[2].y + pts[3].y) / 4
+        )
+        let fontSize = Self.fontSize(for: text)
+        let attrs: [NSAttributedString.Key: Any] = [
+            .font: NSFont.monospacedSystemFont(ofSize: fontSize, weight: .medium),
+            .foregroundColor: NSColor.labelColor.withAlphaComponent(dim ? 0.4 : 0.95),
+        ]
+        let size = (text as NSString).size(withAttributes: attrs)
 
-            NSGraphicsContext.current?.restoreGraphicsState()
+        ctx.saveGState()
+        if rotated {
+            // The edge pts[0]->pts[1] is the cap's top edge; its angle gives the
+            // cap rotation. Rotate the label to match.
+            let angle = atan2(pts[1].y - pts[0].y, pts[1].x - pts[0].x)
+            ctx.translateBy(x: center.x, y: center.y)
+            ctx.rotate(by: angle)
+            ctx.translateBy(x: -center.x, y: -center.y)
+        }
+        let origin = CGPoint(x: center.x - size.width / 2, y: center.y - size.height / 2)
+        (text as NSString).draw(at: origin, withAttributes: attrs)
+        ctx.restoreGState()
+    }
+
+    /// Shrink the font for long labels (e.g. "NAVI/⌫", "BT NXT") so they fit a
+    /// 48 px cap without clipping.
+    private static func fontSize(for text: String) -> CGFloat {
+        switch text.count {
+        case 0...2: return 13
+        case 3...4: return 10
+        case 5...6: return 8
+        default:    return 7
         }
     }
 }

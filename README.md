@@ -23,7 +23,27 @@ to **has** a screen, so let the software show the state. **No extra hardware, no
 starts with layer + modifiers and is built to grow into a general-purpose window into any
 keyboard's internal state, over a versioned, extensible protocol.
 
-## Supported ZMK configs
+## Keymap viewer (macOS)
+
+The macOS app includes a **keymap viewer**: a floating HUD that shows the physical layout of your
+keyboard — every key on every layer — as a cheat sheet you can glance at while typing.
+
+**How it works:**
+
+- Open it with a global hotkey (default **⌘⇧K**, configurable from the menu bar under
+  *Set Keymap Hotkey…*). The same hotkey closes it.
+- Close it also with **Esc** or the **✕** button in the top-right corner.
+- The HUD **follows the keyboard's live layer** automatically — the layer you are currently on is
+  highlighted, and the panel pages as you hold layer keys.
+- **Click a layer chip** to pin the view to that layer for study; the live layer badge stays
+  visible so you always know where the keyboard actually is. The pin is released the next time you
+  open the panel.
+
+The firmware must implement KBP 1.4 (service AA440AA0, characteristics AA5 / AA6 / AA7) to serve
+the keymap data. The [`zmk-config-totem`](https://github.com/ykiewang/zmk-config-totem) reference
+config ships with this already wired in.
+
+
 
 Ready-to-flash ZMK configs with KeyBeacon already wired in:
 

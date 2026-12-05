@@ -31,6 +31,18 @@ public enum DisplayMode: String, CaseIterable {
     }
 }
 
+public enum KeymapViewMode: String, CaseIterable {
+    case single = "single"
+    case all = "all"
+
+    public var displayName: String {
+        switch self {
+        case .single: return L10n.text("Keymap_ViewModeSingle")
+        case .all: return L10n.text("Keymap_ViewModeAll")
+        }
+    }
+}
+
 public final class AppSettings {
     private static let positionPrefix = "panelFrame"
     private static let lockedKey = "panelLocked"
@@ -39,6 +51,7 @@ public final class AppSettings {
     private static let pinnedCornerKey = "panelPinnedCorner"
     private static let panelVisibleKey = "panelVisible"
     private static let displayModeKey = "panelDisplayMode"
+    private static let keymapViewModeKey = "keymapViewMode"
     private static let languagePrefKey = "uiLanguage"
     private static let keymapHotkeyModifiersKey = "keymapHotkeyModifiers"
     private static let keymapHotkeyKeyCodeKey = "keymapHotkeyKeyCode"
@@ -82,6 +95,16 @@ public final class AppSettings {
             return DisplayMode(rawValue: raw) ?? .full
         }
         set { defaults.set(newValue.rawValue, forKey: Self.displayModeKey) }
+    }
+
+    // MARK: - Keymap view mode (single = one layer at a time, all = all layers side by side)
+
+    public var keymapViewMode: KeymapViewMode {
+        get {
+            guard let raw = defaults.string(forKey: Self.keymapViewModeKey) else { return .single }
+            return KeymapViewMode(rawValue: raw) ?? .single
+        }
+        set { defaults.set(newValue.rawValue, forKey: Self.keymapViewModeKey) }
     }
 
     // MARK: - Language preference (跟随系统 / 中文 / English)
@@ -186,7 +209,7 @@ public final class AppSettings {
 
     public func keymapSnapshot(for keyboardID: UUID, crc32: UInt32) -> KeymapSnapshot? {
         let crcKey = "\(Self.keymapCRCPrefix).\(keyboardID.uuidString)"
-        let storedCRC = UInt32(bitPattern: Int32(defaults.integer(forKey: crcKey)))
+        let storedCRC = UInt32(defaults.integer(forKey: crcKey) & 0xFFFF_FFFF)
         guard storedCRC == crc32 else { return nil }
         let dataKey = "\(Self.keymapSnapshotPrefix).\(keyboardID.uuidString)"
         guard let data = defaults.data(forKey: dataKey) else { return nil }

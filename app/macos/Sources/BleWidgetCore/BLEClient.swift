@@ -82,6 +82,9 @@ public final class BLEClient: NSObject {
     public static let keymapDataCharacteristicUUID = CBUUID(
         string: "AA440AA6-F5ED-4C48-84A1-8062D20D3D55"
     )
+    public static let keymapCursorCharacteristicUUID = CBUUID(
+        string: "AA440AA7-F5ED-4C48-84A1-8062D20D3D55"
+    )
     private static let hidServiceUUID = CBUUID(string: "1812")
 
     public weak var delegate: BLEClientDelegate?
@@ -97,6 +100,7 @@ public final class BLEClient: NSObject {
     private var linkSlotCharacteristic: CBCharacteristic?
     private var keymapMetaCharacteristic: CBCharacteristic?
     private var keymapDataCharacteristic: CBCharacteristic?
+    private var keymapCursorCharacteristic: CBCharacteristic?
     private var activeKeyboard: CompatibleKeyboard?
 
     // Cache of the current CapabilityMatrix for the active keyboard (parsed
@@ -145,7 +149,8 @@ public final class BLEClient: NSObject {
         KeymapDataFetcher(
             peripheral: peripheral,
             metaCharacteristic: keymapMetaCharacteristic,
-            dataCharacteristic: keymapDataCharacteristic
+            dataCharacteristic: keymapDataCharacteristic,
+            cursorCharacteristic: keymapCursorCharacteristic
         )
     }
 
@@ -166,6 +171,7 @@ public final class BLEClient: NSObject {
             linkSlotCharacteristic = nil
             keymapMetaCharacteristic = nil
             keymapDataCharacteristic = nil
+            keymapCursorCharacteristic = nil
             cachedCapability = nil
             latestConnectivity = nil
             linkSlotCache.reset()
@@ -255,6 +261,8 @@ public final class BLEClient: NSObject {
                     Self.linkSlotCharacteristicUUID,
                     Self.keymapMetaCharacteristicUUID,
                     Self.keymapDataCharacteristicUUID,
+                    Self.keymapCursorCharacteristicUUID,
+                    Self.keymapCursorCharacteristicUUID,
                 ],
                 for: service
             )
@@ -323,6 +331,7 @@ public final class BLEClient: NSObject {
         linkSlotCharacteristic = nil
         keymapMetaCharacteristic = nil
         keymapDataCharacteristic = nil
+        keymapCursorCharacteristic = nil
         cachedCapability = nil
         latestConnectivity = nil
         linkSlotCache.reset()
@@ -352,6 +361,7 @@ public final class BLEClient: NSObject {
         linkSlotCharacteristic = nil
         keymapMetaCharacteristic = nil
         keymapDataCharacteristic = nil
+        keymapCursorCharacteristic = nil
         cachedCapability = nil
         latestConnectivity = nil
         linkSlotCache.reset()
@@ -695,6 +705,7 @@ extension BLEClient: CBPeripheralDelegate {
         let linkChar = chars.first { $0.uuid == Self.linkSlotCharacteristicUUID }
         let keymapMetaChar = chars.first { $0.uuid == Self.keymapMetaCharacteristicUUID }
         let keymapDataChar = chars.first { $0.uuid == Self.keymapDataCharacteristicUUID }
+        let keymapCursorChar = chars.first { $0.uuid == Self.keymapCursorCharacteristicUUID }
 
         // The 1.0 characteristic is REQUIRED; without it this is not a
         // conformant keyboard.
@@ -758,6 +769,7 @@ extension BLEClient: CBPeripheralDelegate {
 
         keymapMetaCharacteristic = keymapMetaChar
         keymapDataCharacteristic = keymapDataChar
+        keymapCursorCharacteristic = keymapCursorChar
 
         let minor: KBPMinor
         if keymapMetaChar != nil {

@@ -181,6 +181,19 @@ public enum L10n {
         "Keymap_Loading": "Loading…",
         "Keymap_Disconnected": "Keyboard disconnected",
         "Keymap_Unsupported": "Not supported on this keyboard",
+        "Keymap_LiveLayer": "live: %@",
+        "Keymap_Close": "Close keymap",
+        "Menu_KeymapViewMode": "Keymap Layout",
+        "Keymap_ViewModeSingle": "One layer at a time",
+        "Keymap_ViewModeAll": "All layers side by side",
+        "Menu_SetHotkey": "Set Keymap Hotkey…",
+        "Hotkey_WindowTitle": "Set Keymap Hotkey",
+        "Hotkey_Title": "Keymap Hotkey",
+        "Hotkey_Instruction": "Press a key combination to use as the toggle shortcut.",
+        "Hotkey_Placeholder": "Press a key…",
+        "Hotkey_Save": "Save",
+        "Hotkey_Reset": "Reset to Default",
+        "Hotkey_Cancel": "Cancel",
     ]
 
     // MARK: Simplified Chinese
@@ -253,5 +266,18 @@ public enum L10n {
         "Keymap_Loading": "加载中…",
         "Keymap_Disconnected": "键盘已断开",
         "Keymap_Unsupported": "该键盘不支持此功能",
+        "Keymap_LiveLayer": "当前层：%@",
+        "Keymap_Close": "关闭键位图",
+        "Menu_KeymapViewMode": "键位图布局",
+        "Keymap_ViewModeSingle": "每次显示一层",
+        "Keymap_ViewModeAll": "所有层并排显示",
+        "Menu_SetHotkey": "设置键位图热键…",
+        "Hotkey_WindowTitle": "设置键位图热键",
+        "Hotkey_Title": "键位图热键",
+        "Hotkey_Instruction": "按下要用作开关的快捷键组合。",
+        "Hotkey_Placeholder": "请按键…",
+        "Hotkey_Save": "保存",
+        "Hotkey_Reset": "恢复默认",
+        "Hotkey_Cancel": "取消",
     ]
 }
