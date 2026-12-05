@@ -186,7 +186,7 @@ public final class AppSettings {
 
     public func keymapSnapshot(for keyboardID: UUID, crc32: UInt32) -> KeymapSnapshot? {
         let crcKey = "\(Self.keymapCRCPrefix).\(keyboardID.uuidString)"
-        let storedCRC = UInt32(bitPattern: Int32(defaults.integer(forKey: crcKey)))
+        let storedCRC = UInt32(defaults.integer(forKey: crcKey) & 0xFFFF_FFFF)
         guard storedCRC == crc32 else { return nil }
         let dataKey = "\(Self.keymapSnapshotPrefix).\(keyboardID.uuidString)"
         guard let data = defaults.data(forKey: dataKey) else { return nil }
