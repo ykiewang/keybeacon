@@ -17,6 +17,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, BLEClientDelegate {
     private var keymapFetcher: KeymapDataFetcher?
     private let hotkeyRegistrar = HotkeyRegistrar()
     private var keymapMenuItemEnabled = true
+    private var hotkeyRecorderPanel: HotkeyRecorderPanel?
     /// Last layer the keyboard reported. Used to open the HUD on the live layer.
     private var lastLayerIndex: UInt8 = 0
 
@@ -35,6 +36,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, BLEClientDelegate {
         }
 
         keymapPanel = KeymapPanel()
+        keymapPanel.onClose = { [weak self] in
+            self?.toggleKeymapPanel()
+        }
 
         statusItem = NSStatusBar.system.statusItem(
             withLength: NSStatusItem.variableLength
@@ -45,9 +49,19 @@ final class AppDelegate: NSObject, NSApplicationDelegate, BLEClientDelegate {
         client.delegate = self
         client.start()
 
+        registerKeymapHotkey()
+    }
+
+    /// Read the user-configured hotkey (falling back to Cmd+Shift+K) and
+    /// register it. Split out so "Set Hotkey…" can re-register live.
+    private func registerKeymapHotkey() {
+        let s = AppSettings()
+        let mods: UInt32 = s.keymapHotkeyModifiers != 0
+            ? s.keymapHotkeyModifiers : UInt32(0x0100 | 0x0200)
+        let code: UInt32 = s.keymapHotkeyKeyCode != 0 ? s.keymapHotkeyKeyCode : 40
         hotkeyRegistrar.register(
-            modifiers: UInt32(0x0100 | 0x0200),
-            keyCode: 40
+            modifiers: mods,
+            keyCode: code
         ) { [weak self] in
             self?.toggleKeymapPanel()
         }
@@ -112,6 +126,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, BLEClientDelegate {
         keymapItem.target = self
         keymapItem.isEnabled = keymapMenuItemEnabled
         menu.addItem(keymapItem)
+
+        let setHotkeyItem = NSMenuItem(
+            title: L10n.text("Menu_SetHotkey"),
+            action: #selector(setHotkey),
+            keyEquivalent: ""
+        )
+        setHotkeyItem.target = self
+        menu.addItem(setHotkeyItem)
 
         // Panel visibility toggle (persisted). Checkmark reflects current state.
         let showPanelItem = NSMenuItem(
@@ -252,6 +274,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, BLEClientDelegate {
         buildMenu()
     }
 
+    @objc private func setKeymapViewMode(_ sender: NSMenuItem) {
+        guard let raw = sender.representedObject as? String,
+              let mode = KeymapViewMode(rawValue: raw)
+        else { return }
+        AppSettings().keymapViewMode = mode
+        buildMenu()
+    }
+
     @objc private func setDisplayMode(_ sender: NSMenuItem) {
         guard let raw = sender.representedObject as? String,
               let mode = DisplayMode(rawValue: raw)
@@ -276,6 +306,21 @@ final class AppDelegate: NSObject, NSApplicationDelegate, BLEClientDelegate {
     @objc private func selectKeyboard(_ sender: NSMenuItem) {
         guard let id = sender.representedObject as? UUID else { return }
         client.select(id)
+    }
+
+    @objc private func setHotkey() {
+        hotkeyRegistrar.unregister()
+        let recorder = HotkeyRecorderPanel()
+        recorder.onSave = { mods, code in
+            let s = AppSettings()
+            s.keymapHotkeyModifiers = mods
+            s.keymapHotkeyKeyCode = code
+        }
+        recorder.onDismiss = { [weak self] in
+            self?.registerKeymapHotkey()
+        }
+        hotkeyRecorderPanel = recorder
+        recorder.present(relativeTo: nil)
     }
 
     @objc private func quit() {

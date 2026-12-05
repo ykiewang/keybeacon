@@ -4,24 +4,17 @@
 import AppKit
 import BleWidgetCore
 
-/// A frameless translucent HUD showing the physical keymap, meant to be *glanced
-/// at* while typing — a cheat sheet, not a document.
+/// A frameless translucent HUD showing the physical keymap.
 ///
-/// ## Why it works the way it does
+/// Close affordances (all three are conventional and expected):
+///   * Global hotkey — same chord that opened it, fires toggleKeymapPanel()
+///   * Esc — global key monitor, no focus steal required
+///   * ✕ button — top-right, mouse-friendly
 ///
-/// The user opens this precisely because they cannot remember the layout, so it
-/// must not ask them to remember anything extra:
-///
-///   * **Toggle, not show.** The global hotkey flips visibility. One chord
-///     opens it, the same chord closes it. No Esc to discover, no close button.
-///   * **No focus stealing.** The panel never activates the app and is
-///     non-activating, so the user keeps typing in their editor while the HUD
-///     is up. (An earlier build called `NSApp.activate` to make Esc work; that
-///     stole the caret and was the wrong trade.)
-///   * **Layers follow the keyboard.** The firmware reports the live layer, so
-///     the keyboard's own layer keys page this panel. The user never clicks
-///     unless they deliberately want to study a layer they are not holding —
-///     a click pins it, and the next open resumes following.
+/// Layer navigation:
+///   * Default: follows the keyboard's live layer via firmware notify
+///   * Click a chip: pins to that layer for study; badge shows live layer
+///   * Next open: resets to live layer
 final class KeymapPanel: NSPanel {
 
     // MARK: Subviews
@@ -40,6 +33,7 @@ final class KeymapPanel: NSPanel {
 
     private let segmentedControl = NSSegmentedControl()
     private let keymapView = KeymapView(frame: .zero)
+
     private let liveBadge: NSTextField = {
         let f = NSTextField(labelWithString: "")
         f.font = .systemFont(ofSize: 10, weight: .medium)
@@ -48,6 +42,23 @@ final class KeymapPanel: NSPanel {
         f.translatesAutoresizingMaskIntoConstraints = false
         return f
     }()
+
+    private let closeButton: NSButton = {
+        let b = NSButton(frame: NSRect(x: 0, y: 0, width: 20, height: 20))
+        b.bezelStyle = .inline
+        b.isBordered = false
+        b.attributedTitle = NSAttributedString(
+            string: "✕",
+            attributes: [
+                .font: NSFont.systemFont(ofSize: 12, weight: .medium),
+                .foregroundColor: NSColor.secondaryLabelColor,
+            ]
+        )
+        b.toolTip = L10n.text("Keymap_Close")
+        b.translatesAutoresizingMaskIntoConstraints = false
+        return b
+    }()
+
     private let placeholder: NSTextField = {
         let f = NSTextField(labelWithString: "")
         f.alignment = .center
@@ -63,6 +74,34 @@ final class KeymapPanel: NSPanel {
     private var selection = KeymapLayerSelection()
     private let settings = AppSettings()
     private var isPinnedByUser = false
+    private var escMonitor: Any?
+
+    /// All-layers mode: one mini board per layer, side by side in a
+    /// horizontally scrollable strip (user-configurable, see KeymapViewMode).
+    private let allLayersScrollView: NSScrollView = {
+        let v = NSScrollView()
+        v.hasVerticalScroller = false
+        v.hasHorizontalScroller = true
+        v.autohidesScrollers = true
+        v.drawsBackground = false
+        v.translatesAutoresizingMaskIntoConstraints = false
+        return v
+    }()
+    private let allLayersStack: NSStackView = {
+        let v = NSStackView()
+        v.orientation = .horizontal
+        v.alignment = .top
+        v.spacing = 24
+        v.translatesAutoresizingMaskIntoConstraints = false
+        return v
+    }()
+    /// (title, board) pair per layer in all-layers mode.
+    private var layerBoards: [(label: NSTextField, view: KeymapView)] = []
+
+    /// Called when any close action fires (Esc, ✕ button). AppDelegate wires
+    /// this to `toggleKeymapPanel` so it doesn't need to know about the panel
+    /// internals.
+    var onClose: (() -> Void)?
 
     // MARK: Init
 
@@ -79,7 +118,6 @@ final class KeymapPanel: NSPanel {
         isMovableByWindowBackground = true
         collectionBehavior = [.canJoinAllSpaces, .stationary]
         hasShadow = true
-        // A HUD must never take focus from the app the user is typing in.
         becomesKeyOnlyIfNeeded = true
 
         buildLayout()
@@ -88,8 +126,6 @@ final class KeymapPanel: NSPanel {
 
     required init?(coder: NSCoder) { fatalError() }
 
-    /// Never become key: the whole point is to sit on top while the user keeps
-    /// typing elsewhere. Dragging still works via `isMovableByWindowBackground`.
     override var canBecomeKey: Bool { false }
     override var canBecomeMain: Bool { false }
 
@@ -106,6 +142,12 @@ final class KeymapPanel: NSPanel {
             fx.bottomAnchor.constraint(equalTo: root.bottomAnchor),
         ])
 
+        // Close button
+        closeButton.target = self
+        closeButton.action = #selector(closeButtonPressed)
+        fx.addSubview(closeButton)
+
+        // Layer selector
         segmentedControl.segmentStyle = .capsule
         segmentedControl.trackingMode = .selectOne
         segmentedControl.target = self
@@ -113,24 +155,40 @@ final class KeymapPanel: NSPanel {
         segmentedControl.translatesAutoresizingMaskIntoConstraints = false
         fx.addSubview(segmentedControl)
 
+        fx.addSubview(liveBadge)
+
         keymapView.translatesAutoresizingMaskIntoConstraints = false
         fx.addSubview(keymapView)
-        fx.addSubview(liveBadge)
         fx.addSubview(placeholder)
 
+        allLayersScrollView.documentView = allLayersStack
+        fx.addSubview(allLayersScrollView)
+
         NSLayoutConstraint.activate([
+            closeButton.topAnchor.constraint(equalTo: fx.topAnchor, constant: 8),
+            closeButton.trailingAnchor.constraint(equalTo: fx.trailingAnchor, constant: -10),
+            closeButton.widthAnchor.constraint(equalToConstant: 20),
+            closeButton.heightAnchor.constraint(equalToConstant: 20),
+
             segmentedControl.topAnchor.constraint(equalTo: fx.topAnchor, constant: 10),
             segmentedControl.centerXAnchor.constraint(equalTo: fx.centerXAnchor),
             segmentedControl.heightAnchor.constraint(equalToConstant: 22),
+            // Keep the segment selector away from the close button.
+            segmentedControl.trailingAnchor.constraint(lessThanOrEqualTo: closeButton.leadingAnchor, constant: -8),
 
-            liveBadge.leadingAnchor.constraint(equalTo: segmentedControl.trailingAnchor, constant: 8),
+            liveBadge.leadingAnchor.constraint(equalTo: fx.leadingAnchor, constant: 12),
             liveBadge.centerYAnchor.constraint(equalTo: segmentedControl.centerYAnchor),
-            liveBadge.trailingAnchor.constraint(lessThanOrEqualTo: fx.trailingAnchor, constant: -12),
+            liveBadge.trailingAnchor.constraint(lessThanOrEqualTo: segmentedControl.leadingAnchor, constant: -8),
 
             keymapView.topAnchor.constraint(equalTo: segmentedControl.bottomAnchor, constant: 8),
             keymapView.leadingAnchor.constraint(equalTo: fx.leadingAnchor),
             keymapView.trailingAnchor.constraint(equalTo: fx.trailingAnchor),
             keymapView.bottomAnchor.constraint(equalTo: fx.bottomAnchor),
+
+            allLayersScrollView.topAnchor.constraint(equalTo: segmentedControl.bottomAnchor, constant: 8),
+            allLayersScrollView.leadingAnchor.constraint(equalTo: fx.leadingAnchor, constant: 8),
+            allLayersScrollView.trailingAnchor.constraint(equalTo: fx.trailingAnchor, constant: -8),
+            allLayersScrollView.bottomAnchor.constraint(equalTo: fx.bottomAnchor, constant: -8),
 
             placeholder.centerXAnchor.constraint(equalTo: fx.centerXAnchor),
             placeholder.centerYAnchor.constraint(equalTo: fx.centerYAnchor),
@@ -139,37 +197,69 @@ final class KeymapPanel: NSPanel {
         contentView = root
     }
 
+    // MARK: Global Esc monitor
+
+    private func installEscMonitor() {
+        guard escMonitor == nil else { return }
+        escMonitor = NSEvent.addGlobalMonitorForEvents(matching: .keyDown) { [weak self] event in
+            guard let self, self.isVisible, event.keyCode == 53 else { return }
+            self.dismiss()
+        }
+    }
+
+    private func removeEscMonitor() {
+        if let m = escMonitor { NSEvent.removeMonitor(m); escMonitor = nil }
+    }
+
+    override func orderFrontRegardless() {
+        restorePosition()
+        super.orderFrontRegardless()
+        installEscMonitor()
+    }
+
+    override func orderOut(_ sender: Any?) {
+        removeEscMonitor()
+        super.orderOut(sender)
+    }
+
+    // MARK: Close actions
+
+    @objc private func closeButtonPressed() { dismiss() }
+
+    private func dismiss() {
+        onClose?()
+    }
+
     // MARK: Placeholder helpers
 
     private func showPlaceholder(_ text: String) {
         placeholder.stringValue = text
         placeholder.isHidden = false
         keymapView.isHidden = true
+        allLayersScrollView.isHidden = true
         segmentedControl.isHidden = true
         liveBadge.isHidden = true
     }
 
     private func hidePlaceholder() {
         placeholder.isHidden = true
-        keymapView.isHidden = false
-        segmentedControl.isHidden = false
+        let isAll = settings.keymapViewMode == .all
+        keymapView.isHidden = isAll
+        allLayersScrollView.isHidden = !isAll
+        segmentedControl.isHidden = isAll
     }
 
-    // MARK: Public API (called from AppDelegate)
+    // MARK: Public API
 
     func showPlaceholderLoading() { showPlaceholder(L10n.text("Keymap_Loading")) }
     func markDisconnected() { showPlaceholder(L10n.text("Keymap_Disconnected")) }
     func showUnsupported() { showPlaceholder(L10n.text("Keymap_Unsupported")) }
 
-    /// Called every time the HUD is opened. A previous pin must not survive, or
-    /// the panel would appear stuck on a layer the user forgot they pinned.
     func prepareForPresentation(liveLayer: Int) {
         selection.reset(live: liveLayer)
         isPinnedByUser = false
     }
 
-    /// The keyboard reported a new active layer. Auto-follows unless the user
-    /// pinned a layer by clicking a chip.
     func updateLiveLayer(_ index: Int, name: String?) {
         guard let snapshot else { return }
         selection.updateLive(index, layerCount: Int(snapshot.meta.layerCount))
@@ -195,13 +285,15 @@ final class KeymapPanel: NSPanel {
             segmentedControl.selectedSegment = selection.selected
         }
         updateLiveBadge(name: nil)
-        renderCurrentLayer()
+        if settings.keymapViewMode == .all {
+            renderAllLayers()
+        } else {
+            renderCurrentLayer()
+        }
     }
 
     // MARK: Live-layer badge
 
-    /// Shows "live: NAVI" when the display is pinned away from the live layer,
-    /// so a pinned panel can never be mistaken for the current state.
     private func updateLiveBadge(name: String?) {
         guard let snapshot else { liveBadge.isHidden = true; return }
         let liveIdx = selection.live
@@ -234,8 +326,59 @@ final class KeymapPanel: NSPanel {
         keymapView.needsDisplay = true
     }
 
-    /// A click pins the layer: the user is deliberately studying a layer they
-    /// are not holding, so incoming live-layer notifies must not yank it away.
+    private func renderAllLayers() {
+        guard let snapshot, snapshot.meta.layerCount > 0 else {
+            showPlaceholder(L10n.text("Keymap_NoData"))
+            return
+        }
+        hidePlaceholder()
+
+        let count = Int(snapshot.meta.layerCount)
+        let names = snapshot.meta.layerNames
+        let keySize = KeymapGeometry.contentSize(of: snapshot.keys)
+
+        // Rebuild the stack only when the layer count changed.
+        if layerBoards.count != count {
+            layerBoards.forEach { $0.label.removeFromSuperview(); $0.view.removeFromSuperview() }
+            layerBoards = []
+            allLayersStack.arrangedSubviews.forEach { allLayersStack.removeArrangedSubview($0); $0.removeFromSuperview() }
+
+            for i in 0..<count {
+                let title = i < names.count && !names[i].isEmpty ? names[i] : "L\(i)"
+                let label = NSTextField(labelWithString: title)
+                label.font = .systemFont(ofSize: 11, weight: .semibold)
+                label.textColor = .secondaryLabelColor
+                label.translatesAutoresizingMaskIntoConstraints = false
+
+                let board = KeymapView(frame: NSRect(origin: .zero, size: keySize))
+                board.translatesAutoresizingMaskIntoConstraints = false
+                board.widthAnchor.constraint(equalToConstant: keySize.width).isActive = true
+                board.heightAnchor.constraint(equalToConstant: keySize.height).isActive = true
+
+                let col = NSStackView(views: [label, board])
+                col.orientation = .vertical
+                col.alignment = .centerX
+                col.spacing = 4
+                col.translatesAutoresizingMaskIntoConstraints = false
+                allLayersStack.addArrangedSubview(col)
+
+                layerBoards.append((label: label, view: board))
+            }
+        }
+
+        for i in 0..<count {
+            let title = i < names.count && !names[i].isEmpty ? names[i] : "L\(i)"
+            layerBoards[i].label.stringValue = title
+            layerBoards[i].view.update(snapshot: snapshot, layer: i)
+        }
+
+        let totalW = CGFloat(count) * keySize.width + CGFloat(max(count - 1, 0)) * 24 + 16
+        let chrome: CGFloat = 22 + 10 + 8 + 20
+        allLayersStack.frame = NSRect(x: 0, y: 0, width: totalW, height: keySize.height + 20)
+        setContentSize(NSSize(width: min(max(totalW + 16, 400), 1200),
+                              height: keySize.height + chrome))
+    }
+
     @objc private func layerChanged(_ sender: NSSegmentedControl) {
         guard let snapshot else { return }
         let idx = sender.selectedSegment
@@ -267,8 +410,7 @@ final class KeymapPanel: NSPanel {
         let vis = screen.visibleFrame
         var o = frame.origin
         o.x = min(max(o.x, vis.minX), max(vis.minX, vis.maxX - frame.width))
-        o.y = min(min(max(o.y, vis.minY), max(vis.minY, vis.maxY - frame.height)),
-                  vis.maxY - frame.height)
+        o.y = min(max(o.y, vis.minY), max(vis.minY, vis.maxY - frame.height))
         setFrameOrigin(o)
     }
 
@@ -277,11 +419,6 @@ final class KeymapPanel: NSPanel {
         let sv = screen.visibleFrame
         setFrameOrigin(NSPoint(x: sv.minX + (sv.width - frame.width) / 2,
                                y: sv.minY + (sv.height - frame.height) / 2))
-    }
-
-    override func orderFrontRegardless() {
-        restorePosition()
-        super.orderFrontRegardless()
     }
 
     override func mouseUp(with event: NSEvent) {
