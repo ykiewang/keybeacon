@@ -4,22 +4,24 @@
 import AppKit
 import BleWidgetCore
 
-/// A frameless, translucent HUD that shows the physical keymap. It is designed
-/// to feel like a keyboard lying on glass on the desktop, not a document window.
+/// A frameless translucent HUD showing the physical keymap, meant to be *glanced
+/// at* while typing — a cheat sheet, not a document.
 ///
-/// Visual contract:
-///   * No title bar, close/min/zoom buttons, or scroll bars.
-///   * Background: `NSVisualEffectView` with `.hudWindow` material — follows
-///     the system appearance (light frosted / dark frosted).
-///   * Layer selector: a row of pill-shaped segments at the top.
-///   * Keyboard: `KeymapView`, auto-sized to its content, centred.
-///   * Border: a continuous 1 pt stroke drawn around the board outline, sitting
-///     outside individual key caps, so the whole cluster reads as one keyboard.
+/// ## Why it works the way it does
 ///
-/// Interaction contract:
-///   * Drag anywhere on the window body to reposition.
-///   * Esc hides the panel; the menu-bar action shows it again.
-///   * Position persists in `AppSettings` by screen ID.
+/// The user opens this precisely because they cannot remember the layout, so it
+/// must not ask them to remember anything extra:
+///
+///   * **Toggle, not show.** The global hotkey flips visibility. One chord
+///     opens it, the same chord closes it. No Esc to discover, no close button.
+///   * **No focus stealing.** The panel never activates the app and is
+///     non-activating, so the user keeps typing in their editor while the HUD
+///     is up. (An earlier build called `NSApp.activate` to make Esc work; that
+///     stole the caret and was the wrong trade.)
+///   * **Layers follow the keyboard.** The firmware reports the live layer, so
+///     the keyboard's own layer keys page this panel. The user never clicks
+///     unless they deliberately want to study a layer they are not holding —
+///     a click pins it, and the next open resumes following.
 final class KeymapPanel: NSPanel {
 
     // MARK: Subviews
@@ -38,6 +40,14 @@ final class KeymapPanel: NSPanel {
 
     private let segmentedControl = NSSegmentedControl()
     private let keymapView = KeymapView(frame: .zero)
+    private let liveBadge: NSTextField = {
+        let f = NSTextField(labelWithString: "")
+        f.font = .systemFont(ofSize: 10, weight: .medium)
+        f.textColor = .secondaryLabelColor
+        f.isHidden = true
+        f.translatesAutoresizingMaskIntoConstraints = false
+        return f
+    }()
     private let placeholder: NSTextField = {
         let f = NSTextField(labelWithString: "")
         f.alignment = .center
@@ -50,8 +60,9 @@ final class KeymapPanel: NSPanel {
     // MARK: State
 
     private var snapshot: KeymapSnapshot?
-    private var currentLayer = 0
+    private var selection = KeymapLayerSelection()
     private let settings = AppSettings()
+    private var isPinnedByUser = false
 
     // MARK: Init
 
@@ -68,12 +79,19 @@ final class KeymapPanel: NSPanel {
         isMovableByWindowBackground = true
         collectionBehavior = [.canJoinAllSpaces, .stationary]
         hasShadow = true
+        // A HUD must never take focus from the app the user is typing in.
+        becomesKeyOnlyIfNeeded = true
 
         buildLayout()
         showPlaceholder(L10n.text("Keymap_NoData"))
     }
 
     required init?(coder: NSCoder) { fatalError() }
+
+    /// Never become key: the whole point is to sit on top while the user keeps
+    /// typing elsewhere. Dragging still works via `isMovableByWindowBackground`.
+    override var canBecomeKey: Bool { false }
+    override var canBecomeMain: Bool { false }
 
     // MARK: Layout
 
@@ -88,7 +106,6 @@ final class KeymapPanel: NSPanel {
             fx.bottomAnchor.constraint(equalTo: root.bottomAnchor),
         ])
 
-        // Layer selector
         segmentedControl.segmentStyle = .capsule
         segmentedControl.trackingMode = .selectOne
         segmentedControl.target = self
@@ -96,17 +113,19 @@ final class KeymapPanel: NSPanel {
         segmentedControl.translatesAutoresizingMaskIntoConstraints = false
         fx.addSubview(segmentedControl)
 
-        // Keymap
         keymapView.translatesAutoresizingMaskIntoConstraints = false
         fx.addSubview(keymapView)
-
-        // Placeholder
+        fx.addSubview(liveBadge)
         fx.addSubview(placeholder)
 
         NSLayoutConstraint.activate([
             segmentedControl.topAnchor.constraint(equalTo: fx.topAnchor, constant: 10),
             segmentedControl.centerXAnchor.constraint(equalTo: fx.centerXAnchor),
             segmentedControl.heightAnchor.constraint(equalToConstant: 22),
+
+            liveBadge.leadingAnchor.constraint(equalTo: segmentedControl.trailingAnchor, constant: 8),
+            liveBadge.centerYAnchor.constraint(equalTo: segmentedControl.centerYAnchor),
+            liveBadge.trailingAnchor.constraint(lessThanOrEqualTo: fx.trailingAnchor, constant: -12),
 
             keymapView.topAnchor.constraint(equalTo: segmentedControl.bottomAnchor, constant: 8),
             keymapView.leadingAnchor.constraint(equalTo: fx.leadingAnchor),
@@ -127,6 +146,7 @@ final class KeymapPanel: NSPanel {
         placeholder.isHidden = false
         keymapView.isHidden = true
         segmentedControl.isHidden = true
+        liveBadge.isHidden = true
     }
 
     private func hidePlaceholder() {
@@ -141,9 +161,28 @@ final class KeymapPanel: NSPanel {
     func markDisconnected() { showPlaceholder(L10n.text("Keymap_Disconnected")) }
     func showUnsupported() { showPlaceholder(L10n.text("Keymap_Unsupported")) }
 
+    /// Called every time the HUD is opened. A previous pin must not survive, or
+    /// the panel would appear stuck on a layer the user forgot they pinned.
+    func prepareForPresentation(liveLayer: Int) {
+        selection.reset(live: liveLayer)
+        isPinnedByUser = false
+    }
+
+    /// The keyboard reported a new active layer. Auto-follows unless the user
+    /// pinned a layer by clicking a chip.
+    func updateLiveLayer(_ index: Int, name: String?) {
+        guard let snapshot else { return }
+        selection.updateLive(index, layerCount: Int(snapshot.meta.layerCount))
+        if selection.selected < segmentedControl.segmentCount {
+            segmentedControl.selectedSegment = selection.selected
+        }
+        updateLiveBadge(name: name)
+        if !isPinnedByUser { renderCurrentLayer() }
+    }
+
     func update(snapshot: KeymapSnapshot) {
         self.snapshot = snapshot
-        currentLayer = min(currentLayer, max(0, snapshot.bindings.count - 1))
+        selection.clamp(toLayerCount: Int(snapshot.meta.layerCount))
 
         let names = snapshot.meta.layerNames
         let count = Int(snapshot.meta.layerCount)
@@ -152,80 +191,97 @@ final class KeymapPanel: NSPanel {
             let title = i < names.count && !names[i].isEmpty ? names[i] : "L\(i)"
             segmentedControl.setLabel(title, forSegment: i)
         }
-        segmentedControl.selectedSegment = currentLayer
+        if selection.selected < count {
+            segmentedControl.selectedSegment = selection.selected
+        }
+        updateLiveBadge(name: nil)
         renderCurrentLayer()
     }
 
-    func highlightLayer(_ index: Int) {
-        guard let snapshot, snapshot.bindings.indices.contains(index) else { return }
-        for i in 0..<segmentedControl.segmentCount {
-            let raw = segmentedControl.label(forSegment: i) ?? ""
-            let clean = raw.trimmingCharacters(in: CharacterSet(charactersIn: "● "))
-            segmentedControl.setLabel(index == i ? "● \(clean)" : clean, forSegment: i)
+    // MARK: Live-layer badge
+
+    /// Shows "live: NAVI" when the display is pinned away from the live layer,
+    /// so a pinned panel can never be mistaken for the current state.
+    private func updateLiveBadge(name: String?) {
+        guard let snapshot else { liveBadge.isHidden = true; return }
+        let liveIdx = selection.live
+        let names = snapshot.meta.layerNames
+        let liveName = name ?? (liveIdx < names.count && !names[liveIdx].isEmpty
+                                ? names[liveIdx] : "L\(liveIdx)")
+        if selection.isShowingLive {
+            liveBadge.isHidden = true
+        } else {
+            liveBadge.isHidden = false
+            liveBadge.stringValue = L10n.format("Keymap_LiveLayer", liveName)
         }
     }
 
     // MARK: Rendering
 
     private func renderCurrentLayer() {
-        guard let snapshot, snapshot.bindings.indices.contains(currentLayer) else {
+        guard let snapshot,
+              snapshot.bindings.indices.contains(selection.selected) else {
             showPlaceholder(L10n.text("Keymap_NoData"))
             return
         }
         hidePlaceholder()
-        keymapView.update(snapshot: snapshot, layer: currentLayer)
+        keymapView.update(snapshot: snapshot, layer: selection.selected)
 
         let size = keymapView.intrinsicContentSize
-        let segH: CGFloat = 22 + 10 + 8
-        let newSize = NSSize(width: max(size.width, 400), height: size.height + segH)
-        setContentSize(newSize)
+        let chrome: CGFloat = 22 + 10 + 8
+        setContentSize(NSSize(width: max(size.width, 400), height: size.height + chrome))
         keymapView.frame = NSRect(origin: .zero, size: size)
         keymapView.needsDisplay = true
     }
 
+    /// A click pins the layer: the user is deliberately studying a layer they
+    /// are not holding, so incoming live-layer notifies must not yank it away.
     @objc private func layerChanged(_ sender: NSSegmentedControl) {
-        currentLayer = sender.selectedSegment
+        guard let snapshot else { return }
+        let idx = sender.selectedSegment
+        selection.pin(to: idx, layerCount: Int(snapshot.meta.layerCount))
+        isPinnedByUser = true
+        updateLiveBadge(name: nil)
         renderCurrentLayer()
-    }
-
-    // MARK: Keyboard: Esc hides
-
-    override func keyDown(with event: NSEvent) {
-        if event.keyCode == 53 {
-            orderOut(nil)
-        } else {
-            super.keyDown(with: event)
-        }
     }
 
     // MARK: Position persistence
 
-    override func orderFrontRegardless() {
-        restorePosition()
-        super.orderFrontRegardless()
-    }
-
     private func screenID() -> String {
-        (screen ?? NSScreen.main)?.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")]
-            .flatMap { "\($0)" } ?? "main"
+        (screen ?? NSScreen.main)?.localizedName ?? "default"
     }
 
     private func restorePosition() {
-        let key = settings.positionKey(screenID: screenID())
-        guard let str = settings.position(screenID: screenID()),
-              let f = NSRectFromString(str) as NSRect?,
-              f.width > 0 else {
-            centerOnScreen(); return
+        if let str = settings.position(screenID: screenID()),
+           let rect = NSRectFromString(str) as NSRect?,
+           rect.width > 0, rect.height > 0 {
+            setFrameOrigin(rect.origin)
+            clampToVisibleFrame()
+            return
         }
-        setFrameOrigin(f.origin)
+        centerOnScreen()
+    }
+
+    private func clampToVisibleFrame() {
+        guard let screen else { return }
+        let vis = screen.visibleFrame
+        var o = frame.origin
+        o.x = min(max(o.x, vis.minX), max(vis.minX, vis.maxX - frame.width))
+        o.y = min(min(max(o.y, vis.minY), max(vis.minY, vis.maxY - frame.height)),
+                  vis.maxY - frame.height)
+        setFrameOrigin(o)
     }
 
     private func centerOnScreen() {
         guard let screen else { return }
         let sv = screen.visibleFrame
-        let x = sv.minX + (sv.width - frame.width) / 2
-        let y = sv.minY + (sv.height - frame.height) / 2
-        setFrameOrigin(NSPoint(x: x, y: y))
+        setFrameOrigin(NSPoint(x: sv.minX + (sv.width - frame.width) / 2,
+                               y: sv.minY + (sv.height - frame.height) / 2))
+    }
+
+    override func orderFrontRegardless() {
+        restorePosition()
+        super.orderFrontRegardless()
     }
 
     override func mouseUp(with event: NSEvent) {

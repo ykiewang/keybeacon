@@ -17,6 +17,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, BLEClientDelegate {
     private var keymapFetcher: KeymapDataFetcher?
     private let hotkeyRegistrar = HotkeyRegistrar()
     private var keymapMenuItemEnabled = true
+    /// Last layer the keyboard reported. Used to open the HUD on the live layer.
+    private var lastLayerIndex: UInt8 = 0
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         NSApp.setActivationPolicy(.accessory)
@@ -47,7 +49,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, BLEClientDelegate {
             modifiers: UInt32(0x0100 | 0x0200),
             keyCode: 40
         ) { [weak self] in
-            self?.showKeymapPanel()
+            self?.toggleKeymapPanel()
         }
     }
 
@@ -282,6 +284,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate, BLEClientDelegate {
 
     func bleClient(_ client: BLEClient, didUpdate status: KeyboardStatus) {
         panel.update(status)
+        // Feed the HUD so the keyboard's own layer keys page it. Only forward
+        // when connected: a disconnect reports layer 0, which would yank a
+        // pinned view back to BASE for no reason.
+        guard status.connected else { return }
+        lastLayerIndex = status.layerIndex
+        if keymapPanel.isVisible {
+            keymapPanel.updateLiveLayer(Int(status.layerIndex),
+                                        name: status.layerName)
+        }
     }
 
     func bleClient(_ client: BLEClient, didChangeState newState: BLEConnectionState) {
@@ -328,9 +339,23 @@ final class AppDelegate: NSObject, NSApplicationDelegate, BLEClientDelegate {
         buildMenu()
     }
 
+    /// The global hotkey is a toggle: the user opens this because they cannot
+    /// remember the layout, so making them remember Esc as well contradicts the
+    /// feature's whole purpose.
+    @objc private func toggleKeymapPanel() {
+        if keymapPanel.isVisible {
+            keymapPanel.orderOut(nil)
+        } else {
+            showKeymapPanel()
+        }
+    }
+
     @objc private func showKeymapPanel() {
         guard keymapMenuItemEnabled,
               let keyboard = activeKeyboard else { return }
+        // A pin from a previous session must not survive, and the panel should
+        // open on whatever layer the keyboard is actually on.
+        keymapPanel.prepareForPresentation(liveLayer: Int(lastLayerIndex))
         keymapPanel.orderFrontRegardless()
         keymapPanel.showPlaceholderLoading()
         let fetcher = client.makeKeymapFetcher()

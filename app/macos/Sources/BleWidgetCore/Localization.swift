@@ -181,6 +181,7 @@ public enum L10n {
         "Keymap_Loading": "Loading…",
         "Keymap_Disconnected": "Keyboard disconnected",
         "Keymap_Unsupported": "Not supported on this keyboard",
+        "Keymap_LiveLayer": "live: %@",
     ]
 
     // MARK: Simplified Chinese
@@ -253,5 +254,6 @@ public enum L10n {
         "Keymap_Loading": "加载中…",
         "Keymap_Disconnected": "键盘已断开",
         "Keymap_Unsupported": "该键盘不支持此功能",
+        "Keymap_LiveLayer": "当前层：%@",
     ]
 }
