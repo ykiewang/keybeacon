@@ -12,7 +12,7 @@ import XCTest
 /// blank" is caught automatically in CI instead of by flashing + eyeballing.
 ///
 /// The 38 key coordinates are the real TOTEM physical layout
-/// (`zmk-config-totem …/totem-layouts.dtsi`); `w`/`h` are the firmware-scaled
+/// (from the hardware's layout DTS file); `w`/`h` are the firmware-scaled
 /// values (width/10, height/10).
 final class KeymapGoldenSampleTests: XCTestCase {
 
