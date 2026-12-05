@@ -89,6 +89,14 @@ public enum KeymapGeometry {
                       height: b.height + boardPadding * 2)
     }
 
+    /// Offset that centers a `content`-sized board inside a `bounds`-sized view.
+    /// Never negative: a view smaller than its content stays pinned to the
+    /// origin so scrolling starts at the board's top-left corner.
+    public static func centeringOffset(content: CGSize, in bounds: CGSize) -> CGPoint {
+        CGPoint(x: max(0, (bounds.width - content.width) / 2),
+                y: max(0, (bounds.height - content.height) / 2))
+    }
+
     /// Separating-Axis-Theorem penetration depth between two convex polygons.
     /// Returns 0 when disjoint, otherwise the minimum overlap along any edge
     /// normal (> 0). Used by the overlap regression test.

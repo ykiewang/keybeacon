@@ -52,6 +52,18 @@ final class KeymapView: NSView {
         let bindings = snapshot.bindings[layerIndex]
         let board = KeymapGeometry.boardBounds(of: snapshot.keys)
 
+        // The panel enforces a 400 px content width so the HUD does not resize
+        // on every layer switch, but a 6-key plate is only ~240 px wide. Center
+        // the board horizontally in the extra space; a board that fills the
+        // view keeps the old top-left origin (offset 0).
+        let offset = KeymapGeometry.centeringOffset(
+            content: KeymapGeometry.contentSize(of: snapshot.keys),
+            in: bounds.size
+        )
+        ctx.saveGState()
+        ctx.translateBy(x: offset.x, y: offset.y)
+        defer { ctx.restoreGState() }
+
         // Board outline: union of every key's convex hull, dilated slightly so
         // the ring sits just outside the caps. Drawn first, under the keys.
         let outline = NSBezierPath()
