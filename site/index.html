@@ -104,23 +104,42 @@
 
   .lang-btn:hover { color: var(--ink); border-color: rgba(0, 0, 0, 0.2); }
 
-  .nav-links a.star-btn {
-    display: inline-flex;
-    align-items: center;
-    gap: 0.34rem;
-    padding: 0.28rem 0.66rem;
-    border: 1px solid var(--hair);
-    border-radius: 100px;
-    font-size: 0.78rem;
-    color: var(--ink-2);
-    transition: all 0.2s;
+  .star-band {
+    background: radial-gradient(120% 120% at 50% 0%, #1b2027 0%, #0b0d10 58%, #05070a 100%);
+    color: #f5f7fa;
+    text-align: center;
+    padding: 6.5rem 1.5rem 6rem;
+    border-top: 1px solid rgba(255, 255, 255, 0.06);
   }
 
-  .nav-links a.star-btn svg { display: block; }
-  .nav-links a.star-btn:hover { color: var(--ink); border-color: rgba(0, 0, 0, 0.2); background: rgba(0, 0, 0, 0.03); }
-  .nav-links a.star-btn:hover svg { stroke: var(--orange); }
+  .star-band .eyebrow { color: #ffb84d; }
 
-  .star-cta .cta { margin-top: 2.1rem; }
+  .star-band h2 {
+    color: #fff;
+    font-size: clamp(1.9rem, 3.9vw, 3rem);
+    max-width: 18ch;
+    margin-left: auto;
+    margin-right: auto;
+  }
+
+  .star-band .lede { color: rgba(255, 255, 255, 0.66); margin: 0 auto 2.4rem; }
+
+  .star-band .glyph {
+    display: block;
+    margin: 0 auto 1.7rem;
+    color: #ffb84d;
+  }
+
+  .btn-light { background: #fff; color: #0b0d10; box-shadow: 0 2px 14px rgba(255, 255, 255, 0.16); }
+  .btn-light:hover { background: #f2f2f4; box-shadow: 0 6px 26px rgba(255, 255, 255, 0.22); transform: translateY(-1px); }
+
+  .star-band .btn-ghost {
+    background: rgba(255, 255, 255, 0.06);
+    color: rgba(255, 255, 255, 0.86);
+    border-color: rgba(255, 255, 255, 0.18);
+  }
+
+  .star-band .btn-ghost:hover { background: rgba(255, 255, 255, 0.12); border-color: rgba(255, 255, 255, 0.3); }
 
   .hero {
     position: relative;
@@ -248,8 +267,7 @@
   .shot-frame img { display: block; width: 100%; height: auto; }
 
   .hud-frame {
-    max-width: 940px;
-    margin: 0 auto 2.8rem;
+    margin: 0 0 2.8rem;
     border-radius: 18px;
     overflow: hidden;
     box-shadow: var(--shadow-lg);
@@ -711,7 +729,6 @@
     <li class="hide-sm"><a href="#modes" data-en="Display modes" data-zh="显示模式">Display modes</a></li>
     <li class="hide-sm"><a href="#setup" data-en="Setup" data-zh="安装">Setup</a></li>
     <li><a href="https://github.com/ykiewang/keybeacon" data-en="GitHub" data-zh="GitHub">GitHub</a></li>
-    <li class="hide-sm"><a class="star-btn" href="https://github.com/ykiewang/keybeacon" target="_blank" rel="noopener"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3.4l2.6 5.4 5.9.8-4.3 4.1 1 5.9-5.2-2.8-5.2 2.8 1-5.9L3.5 9.6l5.9-.8z"/></svg><span data-en="Star" data-zh="Star">Star</span></a></li>
     <li><button class="lang-btn" id="langBtn" type="button">中文</button></li>
   </ul>
 </nav>
@@ -745,7 +762,7 @@
 </div>
 
 <section class="block" id="what">
-  <div class="center">
+  <div>
     <p class="eyebrow" data-en="The problem" data-zh="问题所在">The problem</p>
     <h2 data-en="No screen. So you find out by guessing." data-zh="没有屏幕，只能靠猜。">No screen. So you find out by guessing.</h2>
     <p class="lede" data-en="Which layer, which computer, how much battery — you press a key and watch what happens. A new board, a remapped layer, and you tab out to read your own layout on someone else's page. The usual fix is more hardware: an OLED, wiring, firmware, cost. It doesn't have to be." data-zh="在哪一层、连着哪台电脑、还剩多少电——按一下键，看反应。换了键盘、改了键位，就只能切出去，在别人的网页上翻自己的布局。常见的解法是加硬件：OLED、走线、固件、成本。其实不必。">
@@ -795,7 +812,7 @@
 </section>
 
 <section class="block" id="keymap">
-  <div class="center">
+  <div>
     <p class="eyebrow" data-en="Keymap viewer" data-zh="键位图查看器">Keymap viewer</p>
     <h2 data-en="Can't remember your keymap?" data-zh="记不得你的键位图？">Can't remember your keymap?</h2>
     <p class="lede" data-en="New board, or a layer you haven't touched in months — one shortcut lifts the whole keymap onto your screen. Every key, every layer, one glance." data-zh="换了新键盘，或者几个月没碰过的层——一个快捷键，整张键位图就摊在你屏幕上。每个键，每一层，一眼看清。">
@@ -1004,20 +1021,19 @@
   </div>
 </section>
 
-<section class="block star-cta">
-  <div class="center">
-    <p class="eyebrow" data-en="Open source" data-zh="开源">Open source</p>
-    <h2 data-en="If it earns a spot in your menu bar, star it." data-zh="如果它值得留在你的菜单栏里，就给它点颗星。">If it earns a spot in your menu bar, star it.</h2>
-    <p class="lede" data-en="MIT licensed, no telemetry, no account, no cloud. A star on GitHub is how the next screenless-keyboard owner finds this." data-zh="MIT 开源，没有遥测、不用账号、不联网。GitHub 上的一颗星，就是让下一个无屏键盘用户找到它的方式。">MIT licensed, no telemetry, no account, no cloud. A star on GitHub is how the next screenless-keyboard owner finds this.</p>
-    <div class="cta">
-      <a class="btn btn-primary" href="https://github.com/ykiewang/keybeacon" target="_blank" rel="noopener">
-        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3.4l2.6 5.4 5.9.8-4.3 4.1 1 5.9-5.2-2.8-5.2 2.8 1-5.9L3.5 9.6l5.9-.8z"/></svg>
-        <span data-en="Star on GitHub" data-zh="去 GitHub 点个 Star">Star on GitHub</span>
-      </a>
-      <a class="btn btn-ghost" href="https://github.com/ykiewang/zmk-keybeacon" target="_blank" rel="noopener">
-        <span data-en="Star the ZMK module too" data-zh="顺手也给 ZMK 模块点一颗">Star the ZMK module too</span>
-      </a>
-    </div>
+<section class="star-band">
+  <svg class="glyph" width="46" height="46" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2.9l2.9 5.9 6.5.9-4.7 4.6 1.1 6.5-5.8-3.1-5.8 3.1 1.1-6.5L2.6 9.7l6.5-.9z"/></svg>
+  <p class="eyebrow" data-en="Open source · MIT" data-zh="开源 · MIT">Open source · MIT</p>
+  <h2 data-en="If it earns a spot in your menu bar, star it." data-zh="如果它值得留在你的菜单栏里，就给它点颗星。">If it earns a spot in your menu bar, star it.</h2>
+  <p class="lede" data-en="No telemetry, no account, no cloud. A star on GitHub is how the next screenless-keyboard owner finds this." data-zh="没有遥测、不用账号、不联网。GitHub 上的一颗星，就是让下一个无屏键盘用户找到它的方式。">No telemetry, no account, no cloud. A star on GitHub is how the next screenless-keyboard owner finds this.</p>
+  <div class="cta">
+    <a class="btn btn-light" href="https://github.com/ykiewang/keybeacon" target="_blank" rel="noopener">
+      <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3.4l2.6 5.4 5.9.8-4.3 4.1 1 5.9-5.2-2.8-5.2 2.8 1-5.9L3.5 9.6l5.9-.8z"/></svg>
+      <span data-en="Star on GitHub" data-zh="去 GitHub 点个 Star">Star on GitHub</span>
+    </a>
+    <a class="btn btn-ghost" href="https://github.com/ykiewang/zmk-keybeacon" target="_blank" rel="noopener">
+      <span data-en="Star the ZMK module too" data-zh="顺手也给 ZMK 模块点一颗">Star the ZMK module too</span>
+    </a>
   </div>
 </section>
 
