@@ -104,6 +104,24 @@
 
   .lang-btn:hover { color: var(--ink); border-color: rgba(0, 0, 0, 0.2); }
 
+  .nav-links a.star-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.34rem;
+    padding: 0.28rem 0.66rem;
+    border: 1px solid var(--hair);
+    border-radius: 100px;
+    font-size: 0.78rem;
+    color: var(--ink-2);
+    transition: all 0.2s;
+  }
+
+  .nav-links a.star-btn svg { display: block; }
+  .nav-links a.star-btn:hover { color: var(--ink); border-color: rgba(0, 0, 0, 0.2); background: rgba(0, 0, 0, 0.03); }
+  .nav-links a.star-btn:hover svg { stroke: var(--orange); }
+
+  .star-cta .cta { margin-top: 2.1rem; }
+
   .hero {
     position: relative;
     padding: 9rem 1.5rem 3rem;
@@ -689,10 +707,11 @@
   </a>
   <ul class="nav-links">
     <li class="hide-sm"><a href="#shows" data-en="What it shows" data-zh="显示什么">What it shows</a></li>
-    <li class="hide-sm"><a href="#modes" data-en="Display modes" data-zh="显示模式">Display modes</a></li>
     <li class="hide-sm"><a href="#keymap" data-en="Keymap" data-zh="键位图">Keymap</a></li>
+    <li class="hide-sm"><a href="#modes" data-en="Display modes" data-zh="显示模式">Display modes</a></li>
     <li class="hide-sm"><a href="#setup" data-en="Setup" data-zh="安装">Setup</a></li>
     <li><a href="https://github.com/ykiewang/keybeacon" data-en="GitHub" data-zh="GitHub">GitHub</a></li>
+    <li class="hide-sm"><a class="star-btn" href="https://github.com/ykiewang/keybeacon" target="_blank" rel="noopener"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3.4l2.6 5.4 5.9.8-4.3 4.1 1 5.9-5.2-2.8-5.2 2.8 1-5.9L3.5 9.6l5.9-.8z"/></svg><span data-en="Star" data-zh="Star">Star</span></a></li>
     <li><button class="lang-btn" id="langBtn" type="button">中文</button></li>
   </ul>
 </nav>
@@ -705,8 +724,8 @@
   <h1>
     <span data-en="See what your keyboard<br><span class='accent'>can't show you.</span>" data-zh="看见键盘<br><span class='accent'>无法告诉你的。</span>">See what your keyboard<br><span class="accent">can't show you.</span></span>
   </h1>
-  <p class="hero-sub" data-en="Which layer? Which computer? How's the battery? And on a new board — where is that key? KeyBeacon answers all of it on the screen you're already looking at. No OLED, no wiring, no soldering." data-zh="在哪一层？连着哪台电脑？电量还剩多少？换了新键盘——那个键在哪？KeyBeacon 把这些答案放上你本来就看着的屏幕。不用 OLED，不用走线，不用焊接。">
-    Which layer? Which computer? How's the battery? And on a new board — where is that key? KeyBeacon answers all of it on the screen you're already looking at. No OLED, no wiring, no soldering.
+  <p class="hero-sub" data-en="Which layer? Which computer? How's the battery? And on a new board — where is that key? KeyBeacon answers all of it on the screen you're already looking at." data-zh="在哪一层？连着哪台电脑？电量还剩多少？换了新键盘——那个键在哪？KeyBeacon 把这些答案放上你本来就看着的屏幕。">
+    Which layer? Which computer? How's the battery? And on a new board — where is that key? KeyBeacon answers all of it on the screen you're already looking at.
   </p>
   <div class="cta">
     <a class="btn btn-primary" href="#setup">
@@ -729,41 +748,9 @@
   <div class="center">
     <p class="eyebrow" data-en="The problem" data-zh="问题所在">The problem</p>
     <h2 data-en="No screen. So you find out by guessing." data-zh="没有屏幕，只能靠猜。">No screen. So you find out by guessing.</h2>
-    <p class="lede" data-en="The usual fix is more hardware — an OLED, wiring, firmware, cost. KeyBeacon does the opposite: the computer your keyboard is already connected to has a screen. So let it show the state." data-zh="常见的解法是加硬件——OLED、走线、固件、成本。KeyBeacon 反过来：你键盘已经连着的那台电脑，本来就有屏幕。那就让屏幕来说。">
-      The usual fix is more hardware — an OLED, wiring, firmware, cost. KeyBeacon does the opposite: the computer your keyboard is already connected to has a screen. So let it show the state.
+    <p class="lede" data-en="Which layer, which computer, how much battery — you press a key and watch what happens. A new board, a remapped layer, and you tab out to read your own layout on someone else's page. The usual fix is more hardware: an OLED, wiring, firmware, cost. It doesn't have to be." data-zh="在哪一层、连着哪台电脑、还剩多少电——按一下键，看反应。换了键盘、改了键位，就只能切出去，在别人的网页上翻自己的布局。常见的解法是加硬件：OLED、走线、固件、成本。其实不必。">
+      Which layer, which computer, how much battery — you press a key and watch what happens. A new board, a remapped layer, and you tab out to read your own layout on someone else's page. The usual fix is more hardware: an OLED, wiring, firmware, cost. It doesn't have to be.
     </p>
-  </div>
-  <div class="grid grid-2">
-    <div class="card fade-in">
-      <div class="ico"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="7" width="16" height="10" rx="2"/><line x1="22" y1="11" x2="22" y2="13"/><path d="M5 17v2M9 17v2"/></svg></div>
-      <h3 data-en="How much battery is left" data-zh="还剩多少电">How much battery is left</h3>
-      <p data-en="And which half needs charging — left or right." data-zh="以及该充哪一半——左还是右。">And which half needs charging — left or right.</p>
-    </div>
-    <div class="card fade-in">
-      <div class="ico"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="4" width="14" height="10" rx="1.6"/><path d="M6 18h6"/><rect x="17" y="9" width="5" height="11" rx="1.6"/></svg></div>
-      <h3 data-en="Which computer it's connected to" data-zh="连的是哪台电脑">Which computer it's connected to</h3>
-      <p data-en="With several paired hosts and five BLE slots, it's easy to lose track." data-zh="多台已配对主机、五个 BLE 槽位，很容易搞不清。">With several paired hosts and five BLE slots, it's easy to lose track.</p>
-    </div>
-    <div class="card fade-in">
-      <div class="ico"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M9 2v6M15 2v6"/><path d="M6 8h12v4a6 6 0 0 1-6 6 6 6 0 0 1-6-6z"/><path d="M12 18v4"/></svg></div>
-      <h3 data-en="Whether it's on USB or BLE" data-zh="走的是 USB 还是 BLE">Whether it's on USB or BLE</h3>
-      <p data-en="Which endpoint your keystrokes are actually going out on." data-zh="你的键击实际从哪个端点在发。">Which endpoint your keystrokes are actually going out on.</p>
-    </div>
-    <div class="card fade-in">
-      <div class="ico"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="6" width="20" height="12" rx="2.2"/><path d="M7 12h10M12 9v6"/></svg></div>
-      <h3 data-en="Which layer and modifiers" data-zh="当前在哪一层、按住什么修饰键">Which layer and modifiers</h3>
-      <p data-en="Confirm a layer is active without pressing a key to find out." data-zh="不用先按一个键试探，就能确认层已切换。">Confirm a layer is active without pressing a key to find out.</p>
-    </div>
-    <div class="card fade-in">
-      <div class="ico"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="4" width="20" height="14" rx="2"/><path d="M8 21h8"/><path d="M12 18v3"/><path d="M7 9h10M7 13h6"/></svg></div>
-      <h3 data-en="Where one key actually lives" data-zh="那个键到底在哪">Where one key actually lives</h3>
-      <p data-en="A new board, a remapped layer — and no idea which key does what. So you tab out and read your own layout on someone else's page." data-zh="新换键盘、刚改键位——根本不知道哪个键是哪个。只能切出去，在别人的网页上看自己的键位图。">A new board, a remapped layer — and no idea which key does what. So you tab out and read your own layout on someone else's page.</p>
-    </div>
-    <div class="card fade-in">
-      <div class="ico"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M9 4h6a2 2 0 0 1 2 2v14l-5-3-5 3V6a2 2 0 0 1 2-2z"/></svg></div>
-      <h3 data-en="What's hidden on the other layers" data-zh="别的层上还藏着什么">What's hidden on the other layers</h3>
-      <p data-en="Four layers of keys, and only the one under your fingers is visible. The rest you have to remember." data-zh="四层的键，只有手指下这一层看得见，其余的只能靠记。">Four layers of keys, and only the one under your fingers is visible. The rest you have to remember.</p>
-    </div>
   </div>
 </section>
 
@@ -787,7 +774,7 @@
     <div class="card fade-in">
       <div class="ico"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg></div>
       <h3 data-en="Per-link host context" data-zh="每连接主机上下文">Per-link host context</h3>
-      <p data-en="New in KBP 1.2: each computer learns whether the keyboard is typing here, active elsewhere, or link down — with zero configuration." data-zh="KBP 1.2 新增：每台电脑都能知道键盘正在此打字、在别处活跃、还是链路已断——零配置。">New in KBP 1.2: each computer learns whether the keyboard is typing here, active elsewhere, or link down — with zero configuration.</p>
+      <p data-en="New in KBP 1.2: each computer learns its own relationship to the keyboard — with zero configuration." data-zh="KBP 1.2 新增：每台电脑各自知道它和键盘的关系——零配置。">New in KBP 1.2: each computer learns its own relationship to the keyboard — with zero configuration.</p>
     </div>
     <div class="card fade-in">
       <div class="ico"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M4 8h13l-3-3M20 16H7l3 3"/></svg></div>
@@ -845,7 +832,7 @@
 <section class="block" id="modes">
   <p class="eyebrow" data-en="Display modes" data-zh="显示模式">Display modes</p>
   <h2 data-en="Know at a glance where your keyboard is." data-zh="一眼看清键盘在哪里。">Know at a glance where your keyboard is.</h2>
-  <p class="lede" data-en="A per-link host indicator tells each computer its own relationship to the keyboard." data-zh="每连接主机指示器让每台电脑各自知道它与键盘的关系。">A per-link host indicator tells each computer its own relationship to the keyboard.</p>
+  <p class="lede" data-en="One indicator, three states — in use here, active elsewhere, link down." data-zh="一个指示器，三种状态——本机在用、他机在用、链路断开。">One indicator, three states — in use here, active elsewhere, link down.</p>
 
   <div class="states">
     <div class="state fade-in">
@@ -1013,6 +1000,23 @@
       <div class="k" data-en="Linux" data-zh="Linux">Linux</div>
       <div class="v" data-en="Planned" data-zh="计划中">Planned</div>
       <div class="d" data-en="Next iteration. The protocol is OS-neutral by design." data-zh="下一期。协议在设计上即与操作系统无关。">Next iteration. The protocol is OS-neutral by design.</div>
+    </div>
+  </div>
+</section>
+
+<section class="block star-cta">
+  <div class="center">
+    <p class="eyebrow" data-en="Open source" data-zh="开源">Open source</p>
+    <h2 data-en="If it earns a spot in your menu bar, star it." data-zh="如果它值得留在你的菜单栏里，就给它点颗星。">If it earns a spot in your menu bar, star it.</h2>
+    <p class="lede" data-en="MIT licensed, no telemetry, no account, no cloud. A star on GitHub is how the next screenless-keyboard owner finds this." data-zh="MIT 开源，没有遥测、不用账号、不联网。GitHub 上的一颗星，就是让下一个无屏键盘用户找到它的方式。">MIT licensed, no telemetry, no account, no cloud. A star on GitHub is how the next screenless-keyboard owner finds this.</p>
+    <div class="cta">
+      <a class="btn btn-primary" href="https://github.com/ykiewang/keybeacon" target="_blank" rel="noopener">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3.4l2.6 5.4 5.9.8-4.3 4.1 1 5.9-5.2-2.8-5.2 2.8 1-5.9L3.5 9.6l5.9-.8z"/></svg>
+        <span data-en="Star on GitHub" data-zh="去 GitHub 点个 Star">Star on GitHub</span>
+      </a>
+      <a class="btn btn-ghost" href="https://github.com/ykiewang/zmk-keybeacon" target="_blank" rel="noopener">
+        <span data-en="Star the ZMK module too" data-zh="顺手也给 ZMK 模块点一颗">Star the ZMK module too</span>
+      </a>
     </div>
   </div>
 </section>
