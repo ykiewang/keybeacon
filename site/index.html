@@ -3,8 +3,8 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>KeyBeacon — Your keyboard's screen doesn't have to be on the keyboard</title>
-<meta name="description" content="KeyBeacon shows your keyboard's live internal state — battery, connection, output, layer and modifiers — on the screen you already have. No OLED, no wiring.">
+<title>KeyBeacon — See what your keyboard can't show you</title>
+<meta name="description" content="KeyBeacon shows your keyboard's live internal state — battery, connection, output, layer and modifiers — and your full keymap behind ⌘⇧K, on the screen you already have. No OLED, no wiring.">
 <link rel="icon" href="assets/icon.svg" type="image/svg+xml">
 <style>
   *, *::before, *::after { margin: 0; padding: 0; box-sizing: border-box; }
@@ -151,7 +151,7 @@
     font-weight: 600;
     letter-spacing: -0.03em;
     line-height: 1.08;
-    max-width: 15ch;
+    max-width: 19ch;
     margin: 0 auto 1.5rem;
     text-wrap: balance;
   }
@@ -228,6 +228,16 @@
   }
 
   .shot-frame img { display: block; width: 100%; height: auto; }
+
+  .hud-frame {
+    max-width: 940px;
+    margin: 0 auto 2.8rem;
+    border-radius: 18px;
+    overflow: hidden;
+    box-shadow: var(--shadow-lg);
+  }
+
+  .hud-frame img { display: block; width: 100%; height: auto; }
 
   section.block {
     padding: 6.5rem 1.5rem;
@@ -678,8 +688,9 @@
     <span>KeyBeacon</span>
   </a>
   <ul class="nav-links">
-    <li class="hide-sm"><a href="#what" data-en="What it shows" data-zh="显示什么">What it shows</a></li>
+    <li class="hide-sm"><a href="#shows" data-en="What it shows" data-zh="显示什么">What it shows</a></li>
     <li class="hide-sm"><a href="#modes" data-en="Display modes" data-zh="显示模式">Display modes</a></li>
+    <li class="hide-sm"><a href="#keymap" data-en="Keymap" data-zh="键位图">Keymap</a></li>
     <li class="hide-sm"><a href="#setup" data-en="Setup" data-zh="安装">Setup</a></li>
     <li><a href="https://github.com/ykiewang/keybeacon" data-en="GitHub" data-zh="GitHub">GitHub</a></li>
     <li><button class="lang-btn" id="langBtn" type="button">中文</button></li>
@@ -689,13 +700,13 @@
 <header class="hero">
   <div class="badge">
     <span class="dot"></span>
-    <span data-en="macOS · Windows · ZMK" data-zh="macOS · Windows · ZMK">macOS · Windows · ZMK</span>
+    <span data-en="ZMK · macOS · Windows · over Bluetooth LE" data-zh="ZMK · macOS · Windows · 蓝牙 LE">ZMK · macOS · Windows · over Bluetooth LE</span>
   </div>
   <h1>
-    <span data-en="Does your keyboard's screen really have to be <span class='accent'>on the keyboard</span>?" data-zh="你的键盘屏幕，一定要<span class='accent'>装在键盘上</span>吗？">Does your keyboard's screen really have to be <span class="accent">on the keyboard</span>?</span>
+    <span data-en="See what your keyboard<br><span class='accent'>can't show you.</span>" data-zh="看见键盘<br><span class='accent'>无法告诉你的。</span>">See what your keyboard<br><span class="accent">can't show you.</span></span>
   </h1>
-  <p class="hero-sub" data-en="KeyBeacon shows your keyboard's live internal state — battery, connection, output, layer and modifiers — on the screen you're already looking at. No OLED, no wiring, no soldering." data-zh="KeyBeacon 把键盘的实时内部状态——电量、连接、输出、当前层与修饰键——显示在你本来就看着的那块屏幕上。不用 OLED，不用走线，不用焊接。">
-    KeyBeacon shows your keyboard's live internal state — battery, connection, output, layer and modifiers — on the screen you're already looking at. No OLED, no wiring, no soldering.
+  <p class="hero-sub" data-en="Which layer? Which computer? How's the battery? And on a new board — where is that key? KeyBeacon answers all of it on the screen you're already looking at. No OLED, no wiring, no soldering." data-zh="在哪一层？连着哪台电脑？电量还剩多少？换了新键盘——那个键在哪？KeyBeacon 把这些答案放上你本来就看着的屏幕。不用 OLED，不用走线，不用焊接。">
+    Which layer? Which computer? How's the battery? And on a new board — where is that key? KeyBeacon answers all of it on the screen you're already looking at. No OLED, no wiring, no soldering.
   </p>
   <div class="cta">
     <a class="btn btn-primary" href="#setup">
@@ -717,9 +728,9 @@
 <section class="block" id="what">
   <div class="center">
     <p class="eyebrow" data-en="The problem" data-zh="问题所在">The problem</p>
-    <h2 data-en="A screenless keyboard knows a lot. It just can't tell you." data-zh="无屏键盘知道很多，只是没法告诉你。">A screenless keyboard knows a lot. It just can't tell you.</h2>
-    <p class="lede" data-en="Press a key and the keyboard updates its layer, its modifiers, its battery, its connection. None of that is visible unless you bolt on hardware — until now." data-zh="每按一次键，键盘都在更新它的层、修饰键、电量与连接状态。除非外挂硬件，这些信息一直不可见——直到现在。">
-      Press a key and the keyboard updates its layer, its modifiers, its battery, its connection. None of that is visible unless you bolt on hardware — until now.
+    <h2 data-en="No screen. So you find out by guessing." data-zh="没有屏幕，只能靠猜。">No screen. So you find out by guessing.</h2>
+    <p class="lede" data-en="The usual fix is more hardware — an OLED, wiring, firmware, cost. KeyBeacon does the opposite: the computer your keyboard is already connected to has a screen. So let it show the state." data-zh="常见的解法是加硬件——OLED、走线、固件、成本。KeyBeacon 反过来：你键盘已经连着的那台电脑，本来就有屏幕。那就让屏幕来说。">
+      The usual fix is more hardware — an OLED, wiring, firmware, cost. KeyBeacon does the opposite: the computer your keyboard is already connected to has a screen. So let it show the state.
     </p>
   </div>
   <div class="grid grid-2">
@@ -742,6 +753,16 @@
       <div class="ico"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="6" width="20" height="12" rx="2.2"/><path d="M7 12h10M12 9v6"/></svg></div>
       <h3 data-en="Which layer and modifiers" data-zh="当前在哪一层、按住什么修饰键">Which layer and modifiers</h3>
       <p data-en="Confirm a layer is active without pressing a key to find out." data-zh="不用先按一个键试探，就能确认层已切换。">Confirm a layer is active without pressing a key to find out.</p>
+    </div>
+    <div class="card fade-in">
+      <div class="ico"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="4" width="20" height="14" rx="2"/><path d="M8 21h8"/><path d="M12 18v3"/><path d="M7 9h10M7 13h6"/></svg></div>
+      <h3 data-en="Where one key actually lives" data-zh="那个键到底在哪">Where one key actually lives</h3>
+      <p data-en="A new board, a remapped layer — and no idea which key does what. So you tab out and read your own layout on someone else's page." data-zh="新换键盘、刚改键位——根本不知道哪个键是哪个。只能切出去，在别人的网页上看自己的键位图。">A new board, a remapped layer — and no idea which key does what. So you tab out and read your own layout on someone else's page.</p>
+    </div>
+    <div class="card fade-in">
+      <div class="ico"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M9 4h6a2 2 0 0 1 2 2v14l-5-3-5 3V6a2 2 0 0 1 2-2z"/></svg></div>
+      <h3 data-en="What's hidden on the other layers" data-zh="别的层上还藏着什么">What's hidden on the other layers</h3>
+      <p data-en="Four layers of keys, and only the one under your fingers is visible. The rest you have to remember." data-zh="四层的键，只有手指下这一层看得见，其余的只能靠记。">Four layers of keys, and only the one under your fingers is visible. The rest you have to remember.</p>
     </div>
   </div>
 </section>
@@ -782,6 +803,41 @@
       <div class="ico"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M3 5h18v14H3z"/><path d="M3 10h18"/><path d="M8 14h8"/></svg></div>
       <h3 data-en="Bilingual, native UI" data-zh="双语原生界面">Bilingual, native UI</h3>
       <p data-en="Follow System / English / 中文 — switches instantly, no restart, and is remembered." data-zh="跟随系统 / English / 中文——即时切换、无需重启，且会被记住。">Follow System / English / 中文 — switches instantly, no restart, and is remembered.</p>
+    </div>
+  </div>
+</section>
+
+<section class="block" id="keymap">
+  <div class="center">
+    <p class="eyebrow" data-en="Keymap viewer" data-zh="键位图查看器">Keymap viewer</p>
+    <h2 data-en="Can't remember your keymap?" data-zh="记不得你的键位图？">Can't remember your keymap?</h2>
+    <p class="lede" data-en="New board, or a layer you haven't touched in months — one shortcut lifts the whole keymap onto your screen. Every key, every layer, one glance." data-zh="换了新键盘，或者几个月没碰过的层——一个快捷键，整张键位图就摊在你屏幕上。每个键，每一层，一眼看清。">
+      New board, or a layer you haven't touched in months — one shortcut lifts the whole keymap onto your screen. Every key, every layer, one glance.
+    </p>
+  </div>
+  <figure class="hud-frame fade-in">
+    <img loading="lazy" decoding="async" src="assets/keymap-hud.png" width="1200" height="565" alt="KeyBeacon keymap HUD for a Totem (38 keys), BASE layer highlighted, with chips for BASE, NAVI, SYM and ADJ">
+  </figure>
+  <div class="grid grid-2">
+    <div class="card fade-in">
+      <div class="ico"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="6" width="20" height="12" rx="3"/><path d="M7 12h2M11 12h2M15 12h2"/></svg></div>
+      <h3 data-en="One shortcut: ⌘⇧K" data-zh="一个快捷键：⌘⇧K">One shortcut: ⌘⇧K</h3>
+      <p data-en="Opens and closes the HUD. Esc or the ✕ also close it, and the hotkey is rebindable from the menu bar." data-zh="打开、再按一次关闭。Esc 或右上角 ✕ 也能关，快捷键可在菜单栏里改。">Opens and closes the HUD. Esc or the ✕ also close it, and the hotkey is rebindable from the menu bar.</p>
+    </div>
+    <div class="card fade-in">
+      <div class="ico"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="5" width="20" height="14" rx="2"/><path d="M6 9h1M10 9h1M14 9h1M18 9h.5M6 13h1M10 13h1M14 13h1M18 13h.5M7 16.5h10"/></svg></div>
+      <h3 data-en="Readable labels, not hex" data-zh="看得懂的标签，不是十六进制">Readable labels, not hex</h3>
+      <p data-en="Letters and symbols, media keys (⏯, VOL+, MUTE), modified keys like ⌃PgUp, mouse buttons — decoded from the firmware's HID usage page." data-zh="字母与符号、媒体键（⏯、VOL+、MUTE）、⌃PgUp 这类组合键、鼠标键——都按固件的 HID 用途页解码。">Letters and symbols, media keys (⏯, VOL+, MUTE), modified keys like ⌃PgUp, mouse buttons — decoded from the firmware's HID usage page.</p>
+    </div>
+    <div class="card fade-in">
+      <div class="ico"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9h13l-3-3M20 15H7l3 3"/></svg></div>
+      <h3 data-en="Follows the live layer" data-zh="跟随当前层">Follows the live layer</h3>
+      <p data-en="The layer you're actually on is highlighted, and the HUD pages as you hold layer keys — no clicking around to check." data-zh="你真正所在的层会被高亮，按住层键时 HUD 自动翻页——不用来回点。">The layer you're actually on is highlighted, and the HUD pages as you hold layer keys — no clicking around to check.</p>
+    </div>
+    <div class="card fade-in">
+      <div class="ico"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M12 17v5"/><path d="M9 3h6l-1 9H10z"/><circle cx="12" cy="6" r="0"/></svg></div>
+      <h3 data-en="Pin a layer to study" data-zh="钉住某一层慢慢看">Pin a layer to study</h3>
+      <p data-en="Click a layer chip to pin the view there. The live badge still tells you where the keyboard really is; the pin releases next time you open it." data-zh="点一个层 chip 把视图钉在那儿。实时徽标仍会告诉你键盘真正在哪一层；下次打开时钉住自动解除。">Click a layer chip to pin the view there. The live badge still tells you where the keyboard really is; the pin releases next time you open it.</p>
     </div>
   </div>
 </section>
@@ -844,10 +900,10 @@
 
 <div class="quote-band">
   <section class="block center">
-    <p class="big-quote fade-in" data-en="A displayless keyboard gains a display for free — and a better one than any OLED could fit on the board." data-zh="一把没有显示屏的键盘，就这样免费获得了「显示屏」——而且比任何能塞进板子的 OLED 都好。">
-      A displayless keyboard gains a display for free — and a better one than any OLED could fit on the board.
+    <p class="big-quote fade-in" data-en="Your computer screen is the biggest screen you own — and it's already sitting in front of your keyboard." data-zh="你电脑的屏幕，就是你最大的屏幕——而它本来就摆在你键盘前面。">
+      Your computer screen is the biggest screen you own — and it's already sitting in front of your keyboard.
     </p>
-    <p style="font-size:0.92rem;color:var(--ink-3);" data-en="No extra hardware · no screen · no soldering" data-zh="无需额外硬件 · 无需屏幕 · 无需焊接">No extra hardware · no screen · no soldering</p>
+    <p style="font-size:0.92rem;color:var(--ink-3);" data-en="No extra hardware · no soldering · no screen to bolt on" data-zh="不需要额外硬件 · 不需要焊接 · 不需要外挂屏幕">No extra hardware · no soldering · no screen to bolt on</p>
   </section>
 </div>
 
@@ -940,8 +996,8 @@
   <div class="specs">
     <div class="spec fade-in">
       <div class="k" data-en="Protocol" data-zh="协议">Protocol</div>
-      <div class="v">KBP 1.2</div>
-      <div class="d" data-en="Layer + modifiers, connectivity, battery, and per-link host context. Additive, versioned, MIT." data-zh="层与修饰键、连接、电量，以及每连接主机上下文。增量式、带版本、MIT。">Layer + modifiers, connectivity, battery, and per-link host context. Additive, versioned, MIT.</div>
+      <div class="v">KBP 1.4</div>
+      <div class="d" data-en="Layer + modifiers, connectivity, battery, per-link host context, and the keymap behind ⌘⇧K. Additive, versioned, MIT." data-zh="层与修饰键、连接、电量、每连接主机上下文，以及 ⌘⇧K 键位图数据。增量式、带版本、MIT。">Layer + modifiers, connectivity, battery, per-link host context, and the keymap behind ⌘⇧K. Additive, versioned, MIT.</div>
     </div>
     <div class="spec fade-in">
       <div class="k" data-en="macOS" data-zh="macOS">macOS</div>
@@ -977,8 +1033,8 @@
 </script>
 <script>
   const TITLES = {
-    en: "KeyBeacon — Your keyboard's screen doesn't have to be on the keyboard",
-    zh: "KeyBeacon — 你的键盘屏幕，一定要装在键盘上吗？"
+    en: "KeyBeacon — See what your keyboard can't show you",
+    zh: "KeyBeacon — 看见键盘无法告诉你的"
   };
 
   function applyLang(lang) {
